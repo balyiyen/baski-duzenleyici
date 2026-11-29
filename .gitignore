@@ -1,0 +1,7 @@
+node_modules/
+dist/
+test/downloads/
+test/*.pdf
+test/*.png
+*.log
+.DS_Store
