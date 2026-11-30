@@ -1,5 +1,6 @@
 @echo off
 cd /d "%~dp0"
-call npm.cmd install
+if not exist "node_modules" call npm.cmd install
+powershell -NoProfile -Command "Start-Sleep -Seconds 3; Start-Process 'http://127.0.0.1:5173/'"
 call npm.cmd run dev
 pause

@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import puppeteer from 'puppeteer-core';
+import { writeFixturePdf } from './fixture.mjs';
 
 const edge = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
-const pdf = 'C:\\Users\\yunus\\Documents\\yazdırılacak\\geliver\\31774741-0f4c-46c1-ae0a-68bdb1fe510d.pdf';
+const pdf = await writeFixturePdf(path.resolve('test/fixture.pdf'));
 const downloads = path.resolve('test/downloads');
 fs.mkdirSync(downloads, { recursive: true });
 for (const f of fs.readdirSync(downloads)) fs.unlinkSync(path.join(downloads, f));
@@ -21,6 +22,23 @@ page.on('response', (r) => { if (r.status() === 404) errors.push('404: ' + r.url
 page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('404')) errors.push(m.text()); });
 
 await page.goto('http://127.0.0.1:5173/', { waitUntil: 'networkidle0' });
+
+// 0) Dil seçici ve Telegram bağlantısı
+await page.click('[data-lang-btn="tr"]');
+const tr = await page.evaluate(() => ({
+  lang: document.documentElement.lang,
+  title: document.title,
+  footer: document.querySelector('footer .telegram')?.href,
+}));
+console.log('TR:', JSON.stringify(tr));
+await page.click('[data-lang-btn="en"]');
+const en = await page.evaluate(() => ({
+  lang: document.documentElement.lang,
+  title: document.title,
+  download: document.getElementById('download').textContent.trim(),
+}));
+console.log('EN:', JSON.stringify(en));
+await page.click('[data-lang-btn="tr"]');
 
 async function set(id, value) {
   await page.$eval('#' + id, (el, v) => {

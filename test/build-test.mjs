@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPdf } from '../src/core.js';
+import { TEST_PNG } from './fixture.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const png = 'C:\\Users\\yunus\\Documents\\yazdırılacak\\geliver\\31774741-0f4c-46c1-ae0a-68bdb1fe510d_BASKI_600dpi.png';
-const dataUrl = 'data:image/png;base64,' + fs.readFileSync(png).toString('base64');
+const dataUrl = TEST_PNG;
 
 const a4 = { w: 210, h: 297 };
 

@@ -9,38 +9,42 @@
 <body>
   <div id="app">
     <header>
-      <h1>Baskı Düzenleyici</h1>
-      <span class="hint">PDF / JPG / PNG → kağıt üzerinde konumla → PDF indir veya yazdır</span>
+      <h1 data-i18n="appTitle">🖨️ Baskı Düzenleyici</h1>
+      <span class="hint" data-i18n="headerHint">PDF / JPG / PNG → kağıt üzerinde konumla → PDF indir veya yazdır</span>
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" data-lang-btn="tr">🇹🇷 Türkçe</button>
+        <button type="button" data-lang-btn="en">🇬🇧 English</button>
+      </div>
     </header>
 
     <div class="main">
       <aside class="panel">
         <div class="drop" id="drop">
-          <strong>Dosyaları buraya sürükle</strong>
-          <span>veya seçmek için tıkla (PDF, JPG, PNG — çoklu)</span>
+          <strong data-i18n="dropTitle">📂 Dosyaları buraya sürükle</strong>
+          <span data-i18n="dropHint">veya seçmek için tıkla (PDF, JPG, PNG — çoklu)</span>
           <input type="file" id="file" multiple accept=".pdf,image/jpeg,image/png,image/webp" hidden>
         </div>
 
         <div id="fileList" class="file-list"></div>
 
         <section>
-          <h2>Düzen</h2>
-          <label class="row"><input type="radio" name="mode" value="separate" checked> Her dosya ayrı sayfa</label>
-          <label class="row"><input type="radio" name="mode" value="combine"> Dosyaları tek sayfada birleştir</label>
+          <h2 data-i18n="layout">Düzen</h2>
+          <label class="row"><input type="radio" name="mode" value="separate" checked> <span data-i18n="modeSeparate">Her dosya ayrı sayfa</span></label>
+          <label class="row"><input type="radio" name="mode" value="combine"> <span data-i18n="modeCombine">Dosyaları tek sayfada birleştir</span></label>
         </section>
 
         <section>
-          <h2>Kağıt</h2>
+          <h2 data-i18n="paper">Kağıt</h2>
           <select id="paperPreset"></select>
           <div class="grid2">
-            <label>Genişlik (mm)<input type="number" id="paperW" min="10" max="2000" step="0.1" value="210"></label>
-            <label>Yükseklik (mm)<input type="number" id="paperH" min="10" max="2000" step="0.1" value="297"></label>
+            <label><span data-i18n="widthMm">Genişlik (mm)</span><input type="number" id="paperW" min="10" max="2000" step="0.1" value="210"></label>
+            <label><span data-i18n="heightMm">Yükseklik (mm)</span><input type="number" id="paperH" min="10" max="2000" step="0.1" value="297"></label>
           </div>
           <div class="row">
-            <label class="row"><input type="radio" name="orient" value="portrait" checked> Dikey</label>
-            <label class="row"><input type="radio" name="orient" value="landscape"> Yatay</label>
+            <label class="row"><input type="radio" name="orient" value="portrait" checked> <span data-i18n="portrait">Dikey</span></label>
+            <label class="row"><input type="radio" name="orient" value="landscape"> <span data-i18n="landscape">Yatay</span></label>
           </div>
-          <label class="row">PDF çözünürlüğü
+          <label><span data-i18n="dpiLabel">PDF çözünürlüğü</span>
             <select id="dpi">
               <option value="150">150 dpi</option>
               <option value="300" selected>300 dpi</option>
@@ -50,23 +54,23 @@
         </section>
 
         <section>
-          <h2>Ölçek</h2>
+          <h2 data-i18n="scale">Ölçek</h2>
           <select id="scaleMode">
-            <option value="percent">Yüzde (%) — oranı koru</option>
-            <option value="fitWidth">Genişliğe sığdır</option>
-            <option value="fitHeight">Yüksekliğe sığdır</option>
-            <option value="manual">Elle mm (genişlik × yükseklik)</option>
+            <option value="percent" data-i18n="scalePercent">Yüzde (%) — oranı koru</option>
+            <option value="fitWidth" data-i18n="scaleFitWidth">Genişliğe sığdır</option>
+            <option value="fitHeight" data-i18n="scaleFitHeight">Yüksekliğe sığdır</option>
+            <option value="manual" data-i18n="scaleManual">Elle mm (genişlik × yükseklik)</option>
           </select>
           <div class="grid2">
-            <label id="pctWrap">Yüzde<input type="number" id="percent" min="1" max="1000" step="1" value="100"></label>
-            <label id="mWWrap" hidden>Genişlik (mm)<input type="number" id="manualW" min="1" step="0.1" value="80"></label>
-            <label id="mHWrap" hidden>Yükseklik (mm)<input type="number" id="manualH" min="1" step="0.1" value="100"></label>
+            <label id="pctWrap"><span data-i18n="percent">Yüzde</span><input type="number" id="percent" min="1" max="1000" step="1" value="100"></label>
+            <label id="mWWrap" hidden><span data-i18n="widthMm">Genişlik (mm)</span><input type="number" id="manualW" min="1" step="0.1" value="80"></label>
+            <label id="mHWrap" hidden><span data-i18n="heightMm">Yükseklik (mm)</span><input type="number" id="manualH" min="1" step="0.1" value="100"></label>
           </div>
-          <label class="row"><input type="checkbox" id="lockAspect" checked> Oranı koru (elle mm'de)</label>
+          <label class="row"><input type="checkbox" id="lockAspect" checked> <span data-i18n="lockAspect">Oranı koru (elle mm’de)</span></label>
         </section>
 
         <section>
-          <h2>Döndürme</h2>
+          <h2 data-i18n="rotate">Döndürme</h2>
           <div class="seg" id="rotate">
             <button data-deg="0" class="active">0°</button>
             <button data-deg="90">90°</button>
@@ -76,30 +80,30 @@
         </section>
 
         <section id="gridSection" hidden>
-          <h2>Izgara (tek sayfa modu)</h2>
+          <h2 data-i18n="grid">Izgara (tek sayfa modu)</h2>
           <div class="grid2">
-            <label>Sütun<input type="number" id="cols" min="1" max="20" value="2"></label>
-            <label>Yatay boşluk (mm)<input type="number" id="gapX" min="0" step="0.5" value="5"></label>
-            <label>Dikey boşluk (mm)<input type="number" id="gapY" min="0" step="0.5" value="5"></label>
-            <label>Başlangıç X (mm)<input type="number" id="startX" min="0" step="0.5" value="5"></label>
-            <label>Başlangıç Y (mm)<input type="number" id="startY" min="0" step="0.5" value="5"></label>
+            <label><span data-i18n="columns">Sütun</span><input type="number" id="cols" min="1" max="20" value="2"></label>
+            <label><span data-i18n="gapX">Yatay boşluk (mm)</span><input type="number" id="gapX" min="0" step="0.5" value="5"></label>
+            <label><span data-i18n="gapY">Dikey boşluk (mm)</span><input type="number" id="gapY" min="0" step="0.5" value="5"></label>
+            <label><span data-i18n="startX">Başlangıç X (mm)</span><input type="number" id="startX" min="0" step="0.5" value="5"></label>
+            <label><span data-i18n="startY">Başlangıç Y (mm)</span><input type="number" id="startY" min="0" step="0.5" value="5"></label>
           </div>
-          <button id="regrid" class="wide">Yeniden diz</button>
+          <button id="regrid" class="wide" data-i18n="regrid">Yeniden diz</button>
         </section>
 
         <section>
-          <h2>Konum (mm) — seçili öğe</h2>
+          <h2 data-i18n="position">Konum (mm) — seçili öğe</h2>
           <div class="grid2">
             <label>X<input type="number" id="posX" step="0.5" value="0"></label>
             <label>Y<input type="number" id="posY" step="0.5" value="0"></label>
           </div>
-          <button id="applyAll" class="wide">Boyut/konum/döndürmeyi tümüne uygula</button>
-          <p class="hint small">Önizlemede öğeyi fareyle de sürükleyebilirsin.</p>
+          <button id="applyAll" class="wide" data-i18n="applyAll">Boyut/konum/döndürmeyi tümüne uygula</button>
+          <p class="hint small" data-i18n="dragHint">Önizlemede öğeyi fareyle de sürükleyebilirsin.</p>
         </section>
 
         <div class="actions">
-          <button id="download" class="primary">PDF indir</button>
-          <button id="print" class="primary">Yazdır (kaydetmeden)</button>
+          <button id="download" class="primary" data-i18n="download">💾 PDF indir</button>
+          <button id="print" class="primary" data-i18n="print">🖨️ Yazdır (kaydetmeden)</button>
         </div>
         <div id="status" class="status"></div>
       </aside>
@@ -107,16 +111,20 @@
       <main class="stage">
         <div class="toolbar">
           <button id="prevPage">‹</button>
-          <span id="pageInfo">Sayfa 1 / 1</span>
+          <span id="pageInfo" data-i18n="pageInfoEmpty">Sayfa 1 / 1</span>
           <button id="nextPage">›</button>
           <span class="spacer"></span>
-          <label>Önizleme <select id="zoom"><option value="1.5">Küçük</option><option value="2.2" selected>Orta</option><option value="3">Büyük</option></select></label>
+          <label><span data-i18n="preview">Önizleme</span> <select id="zoom"><option value="1.5" data-i18n="zoomSmall">Küçük</option><option value="2.2" selected data-i18n="zoomMedium">Orta</option><option value="3" data-i18n="zoomLarge">Büyük</option></select></label>
         </div>
         <div class="paper-wrap">
           <div class="paper" id="paper"></div>
         </div>
       </main>
     </div>
+
+    <footer>
+      <a class="telegram" href="https://t.me/yeb_dbm" target="_blank" rel="noopener noreferrer">💬 <span data-i18n="telegram">Telegram’dan takip et</span></a>
+    </footer>
   </div>
   <script type="module" src="/src/main.js"></script>
 </body>

@@ -1,6 +1,7 @@
 import './style.css';
 import { PAPER_PRESETS, computeSize, applyGrid, buildPdf, printHtml } from './core.js';
 import { filesToItems, rotateItem, thumbnail } from './importer.js';
+import { getLang, t, initLang, onLangChange } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -22,6 +23,7 @@ const state = {
   grid: { cols: 2, gapX: 5, gapY: 5, startX: 5, startY: 5 },
   zoom: 2.2,
   viewIndex: 0,
+  statusInfo: { key: '', vars: {}, err: false },
 };
 
 function paper() {
@@ -30,9 +32,15 @@ function paper() {
     : { ...state.basePaper };
 }
 
-function status(msg, err = false) {
-  $('status').textContent = msg;
-  $('status').style.color = err ? '#b3261e' : '#2a7d4f';
+function renderStatus() {
+  const el = $('status');
+  el.textContent = state.statusInfo.key ? t(state.statusInfo.key, state.statusInfo.vars) : '';
+  el.style.color = state.statusInfo.err ? '#b3261e' : '#2a7d4f';
+}
+
+function status(key, vars = {}, err = false) {
+  state.statusInfo = { key, vars, err };
+  renderStatus();
 }
 
 function selected() {
@@ -61,7 +69,7 @@ function renderFileList() {
     const row = document.createElement('div');
     row.className = 'file-item' + (it.id === state.selectedId ? ' sel' : '');
     if (!it.thumb) it.thumb = '';
-    row.innerHTML = `<img src="${it.thumb}" alt=""><span class="nm" title="${it.name}">${it.name}</span><button title="Kaldır">×</button>`;
+    row.innerHTML = `<img src="${it.thumb}" alt=""><span class="nm" title="${it.name}">${it.name}</span><button title="${t('remove')}">×</button>`;
     row.addEventListener('click', () => {
       state.selectedId = it.id;
       if (state.mode === 'separate') state.viewIndex = state.items.indexOf(it);
@@ -95,8 +103,10 @@ function syncPos() {
 
 function updatePageInfo() {
   const n = state.items.length;
-  if (state.mode === 'combine') $('pageInfo').textContent = `Tek sayfa • ${n} öğe`;
-  else $('pageInfo').textContent = n ? `Sayfa ${state.viewIndex + 1} / ${n}` : 'Sayfa 1 / 1';
+  if (state.mode === 'combine') $('pageInfo').textContent = t('pageInfoCombine', { n });
+  else $('pageInfo').textContent = n
+    ? t('pageInfo', { a: state.viewIndex + 1, b: n })
+    : t('pageInfoEmpty');
 }
 
 let drag = null;
@@ -128,7 +138,7 @@ function renderPaper() {
   if (!state.items.length) {
     const e = document.createElement('div');
     e.className = 'empty';
-    e.textContent = 'Dosya eklediğinde kağıt önizlemesi burada görünür.';
+    e.textContent = t('empty');
     el.appendChild(e);
     updatePageInfo();
     return;
@@ -168,7 +178,7 @@ function renderAll() {
 async function addFiles(fileList) {
   const files = Array.from(fileList);
   if (!files.length) return;
-  status('Dosyalar okunuyor…');
+  status('reading');
   try {
     const newItems = await filesToItems(files, state.dpi);
     state.files.push(...files);
@@ -177,15 +187,15 @@ async function addFiles(fileList) {
     recalc();
     if (state.mode === 'combine') applyGrid(state.items, state.grid);
     renderAll();
-    status(`${newItems.length} öğe eklendi.`);
+    status('added', { n: newItems.length });
   } catch (e) {
-    status('Dosya okunamadı: ' + e.message, true);
+    status('fileError', { msg: e.message }, true);
   }
 }
 
 async function reloadItems() {
   if (!state.files.length) return;
-  status('Çözünürlük değiştiriliyor…');
+  status('resolving');
   const old = state.items;
   try {
     state.items = await filesToItems(state.files, state.dpi);
@@ -199,23 +209,34 @@ async function reloadItems() {
     recalc();
     if (state.mode === 'combine') applyGrid(state.items, state.grid);
     renderAll();
-    status('Çözünürlük güncellendi.');
+    status('resolutionUpdated');
   } catch (e) {
-    status('Hata: ' + e.message, true);
+    status('error', { msg: e.message }, true);
   }
 }
 
-function init() {
+function renderPaperOptions() {
   const sel = $('paperPreset');
+  const keep = sel.value;
+  sel.innerHTML = '';
   for (const p of PAPER_PRESETS) {
     const o = document.createElement('option');
-    o.value = p.id; o.textContent = `${p.name} (${p.w} × ${p.h} mm)`;
+    const name = getLang() === 'en' && p.en ? p.en : p.name;
+    o.value = p.id;
+    o.textContent = `${name} (${p.w} × ${p.h} mm)`;
     sel.appendChild(o);
   }
   const custom = document.createElement('option');
-  custom.value = 'custom'; custom.textContent = 'Özel boyut…';
+  custom.value = 'custom';
+  custom.textContent = t('customPaper');
   sel.appendChild(custom);
-  sel.value = 'a4';
+  sel.value = [...sel.options].some((o) => o.value === keep) ? keep : 'a4';
+}
+
+function init() {
+  initLang();
+  const sel = $('paperPreset');
+  renderPaperOptions();
 
   const drop = $('drop');
   drop.addEventListener('click', () => $('file').click());
@@ -336,7 +357,7 @@ function init() {
     renderPaper();
   });
   $('applyAll').addEventListener('click', () => {
-    const ref = selected(); if (!ref) return status('Önce bir öğe seç.', true);
+    const ref = selected(); if (!ref) return status('selectOne', {}, true);
     for (const it of state.items) {
       it.dataUrl = ref.dataUrl;
       it.natW = ref.natW; it.natH = ref.natH;
@@ -345,7 +366,7 @@ function init() {
       it.thumb = ref.thumb;
     }
     renderAll();
-    status('Ayarlar tüm öğelere uygulandı.');
+    status('appliedAll');
   });
 
   $('prevPage').addEventListener('click', () => {
@@ -362,30 +383,37 @@ function init() {
 
   $('download').addEventListener('click', async () => {
     try {
-      status('PDF oluşturuluyor…');
+      status('creating');
       const bytes = await buildPdf({ items: state.items, paper: paper(), mode: state.mode });
       const blob = new Blob([bytes], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = (state.items[0]?.name || 'baski').replace(/\.[^.]+$/, '').replace(/[^\w\-ğüşıöçĞÜŞİÖÇ ]/g, '_') + '_baski.pdf';
+      a.download = (state.items[0]?.name || 'baski').replace(/\.[^.]+$/, '').replace(/[^\w\-ğüşıöçĞÜŞİÖÇ ]/g, '_') + t('fileSuffix') + '.pdf';
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      status('PDF indirildi.');
+      status('downloaded');
     } catch (e) {
-      status('PDF oluşturulamadı: ' + e.message, true);
+      status('pdfError', { msg: e.message }, true);
     }
   });
 
   $('print').addEventListener('click', () => {
-    if (!state.items.length) return status('Önce dosya ekle.', true);
+    if (!state.items.length) return status('addFileFirst', {}, true);
     const html = printHtml({ items: state.items, paper: paper(), mode: state.mode });
     const w = window.open('', '_blank');
-    if (!w) return status('Açılır pencere engellendi; izin verip tekrar dene.', true);
+    if (!w) return status('popupBlocked', {}, true);
     w.document.open(); w.document.write(html); w.document.close();
     const wait = Array.from(w.document.images).map((i) =>
       i.complete ? Promise.resolve() : new Promise((r) => { i.onload = i.onerror = r; }));
     Promise.all(wait).then(() => { w.focus(); w.print(); });
+  });
+
+  onLangChange(() => {
+    renderPaperOptions();
+    renderFileList();
+    renderPaper();
+    renderStatus();
   });
 
   renderPaper();

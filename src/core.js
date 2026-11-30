@@ -3,14 +3,14 @@ import { PDFDocument } from 'pdf-lib';
 export const PT_PER_MM = 72 / 25.4;
 
 export const PAPER_PRESETS = [
-  { id: 'a4', name: 'A4', w: 210, h: 297 },
-  { id: 'a5', name: 'A5', w: 148, h: 210 },
-  { id: 'a6', name: 'A6', w: 105, h: 148 },
-  { id: 'letter', name: 'Letter', w: 215.9, h: 279.4 },
-  { id: 'legal', name: 'Legal', w: 216, h: 356 },
-  { id: 'label80100', name: 'Etiket 80 × 100 mm', w: 80, h: 100 },
-  { id: 'label100150', name: 'Etiket 100 × 150 mm', w: 100, h: 150 },
-  { id: 'label100200', name: 'Etiket 100 × 200 mm', w: 100, h: 200 },
+  { id: 'a4', name: 'A4', en: 'A4', w: 210, h: 297 },
+  { id: 'a5', name: 'A5', en: 'A5', w: 148, h: 210 },
+  { id: 'a6', name: 'A6', en: 'A6', w: 105, h: 148 },
+  { id: 'letter', name: 'Letter', en: 'Letter', w: 215.9, h: 279.4 },
+  { id: 'legal', name: 'Legal', en: 'Legal', w: 216, h: 356 },
+  { id: 'label80100', name: 'Etiket 80 × 100 mm', en: 'Label 80 × 100 mm', w: 80, h: 100 },
+  { id: 'label100150', name: 'Etiket 100 × 150 mm', en: 'Label 100 × 150 mm', w: 100, h: 150 },
+  { id: 'label100200', name: 'Etiket 100 × 200 mm', en: 'Label 100 × 200 mm', w: 100, h: 200 },
 ];
 
 export function dataUrlToBytes(dataUrl) {
