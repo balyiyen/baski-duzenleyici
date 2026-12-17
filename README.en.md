@@ -1,7 +1,7 @@
 <p align="right"><a href="README.md">🇹🇷 Türkçe</a> · <b>🇬🇧 English</b></p>
 
 <p align="center">
-  <img src="docs/kapak.svg" alt="Baskı Düzenleyici" width="100%">
+  <img src="docs/kapak.jpg" alt="Night palace" width="100%">
 </p>
 
 <h1 align="center">Baskı Düzenleyici</h1>
@@ -10,8 +10,8 @@
 
 <p align="center">
   <img alt="" src="https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black&style=flat-square">
-  <img alt="" src="https://img.shields.io/badge/no%20install%20needed-b8903c?style=flat-square">
-  <img alt="" src="https://img.shields.io/badge/PDF%20·%20JPG%20·%20PNG%20·%20WebP-2b1417?style=flat-square">
+  <img alt="" src="https://img.shields.io/badge/no%20install%20needed-c9a24a?style=flat-square">
+  <img alt="" src="https://img.shields.io/badge/PDF%20·%20JPG%20·%20PNG%20·%20WebP-2b2620?style=flat-square">
 </p>
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
@@ -66,3 +66,5 @@ npm.cmd run test:e2e # browser test (with server running)
 </p>
 
 <p align="center"><sub>Built with vibecoding.</sub></p>
+
+<p align="center"><sub>Cover photo: Topkapı Palace Harem — <a href="https://commons.wikimedia.org/wiki/File:Topkapi_Palace_Harem_Interior_Rococo_Room.jpg">Emirrnk1</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></sub></p>
