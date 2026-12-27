@@ -54,7 +54,7 @@
         </section>
 
         <section>
-          <h2 data-i18n="scale">Ölçek</h2>
+          <h2 data-i18n="scaleSelected">Ölçek (seçili öğe)</h2>
           <select id="scaleMode">
             <option value="percent" data-i18n="scalePercent">Yüzde (%) — oranı koru</option>
             <option value="fitWidth" data-i18n="scaleFitWidth">Genişliğe sığdır</option>
@@ -72,19 +72,28 @@
         <section>
           <h2 data-i18n="rotate">Döndürme</h2>
           <div class="seg" id="rotate">
-            <button data-deg="0" class="active">0°</button>
-            <button data-deg="90">90°</button>
-            <button data-deg="180">180°</button>
-            <button data-deg="270">270°</button>
+            <button type="button" data-deg="0" class="active">0°</button>
+            <button type="button" data-deg="90">90°</button>
+            <button type="button" data-deg="180">180°</button>
+            <button type="button" data-deg="270">270°</button>
           </div>
+        </section>
+
+        <section>
+          <h2 data-i18n="tiling">Döşeme (çoğaltma)</h2>
+          <div class="grid2">
+            <label><span data-i18n="copies">Kopya sayısı (seçili)</span><input type="number" id="copies" min="1" max="999" step="1" value="1"></label>
+            <label><span data-i18n="gapX">Yatay boşluk (mm)</span><input type="number" id="gapX" min="0" step="0.5" value="5"></label>
+            <label><span data-i18n="gapY">Dikey boşluk (mm)</span><input type="number" id="gapY" min="0" step="0.5" value="5"></label>
+          </div>
+          <label class="row"><input type="checkbox" id="cutMarks"> <span data-i18n="cutMarks">Kesim çizgileri</span></label>
+          <p class="hint small" id="tileInfo"></p>
         </section>
 
         <section id="gridSection" hidden>
           <h2 data-i18n="grid">Izgara (tek sayfa modu)</h2>
           <div class="grid2">
             <label><span data-i18n="columns">Sütun</span><input type="number" id="cols" min="1" max="20" value="2"></label>
-            <label><span data-i18n="gapX">Yatay boşluk (mm)</span><input type="number" id="gapX" min="0" step="0.5" value="5"></label>
-            <label><span data-i18n="gapY">Dikey boşluk (mm)</span><input type="number" id="gapY" min="0" step="0.5" value="5"></label>
             <label><span data-i18n="startX">Başlangıç X (mm)</span><input type="number" id="startX" min="0" step="0.5" value="5"></label>
             <label><span data-i18n="startY">Başlangıç Y (mm)</span><input type="number" id="startY" min="0" step="0.5" value="5"></label>
           </div>
@@ -97,8 +106,9 @@
             <label>X<input type="number" id="posX" step="0.5" value="0"></label>
             <label>Y<input type="number" id="posY" step="0.5" value="0"></label>
           </div>
-          <button id="applyAll" class="wide" data-i18n="applyAll">Boyut/konum/döndürmeyi tümüne uygula</button>
-          <p class="hint small" data-i18n="dragHint">Önizlemede öğeyi fareyle de sürükleyebilirsin.</p>
+          <button id="duplicate" class="wide" data-i18n="duplicate">📄 Seçileni kopyala</button>
+          <button id="applyAll" class="wide" data-i18n="applyAll">Ölçek/konum/döndürmeyi tümüne uygula</button>
+          <p class="hint small" data-i18n="dragHint">Önizlemede öğeyi fareyle sürükleyebilirsin; ok tuşları 0,5 mm (Shift 5 mm) kaydırır.</p>
         </section>
 
         <div class="actions">
@@ -110,14 +120,28 @@
 
       <main class="stage">
         <div class="toolbar">
+          <button id="undo" title="Geri al (Ctrl+Z)">↶</button>
+          <button id="redo" title="Yinele (Ctrl+Y)">↷</button>
+          <span class="sep"></span>
           <button id="prevPage">‹</button>
           <span id="pageInfo" data-i18n="pageInfoEmpty">Sayfa 1 / 1</span>
           <button id="nextPage">›</button>
           <span class="spacer"></span>
-          <label><span data-i18n="preview">Önizleme</span> <select id="zoom"><option value="1.5" data-i18n="zoomSmall">Küçük</option><option value="2.2" selected data-i18n="zoomMedium">Orta</option><option value="3" data-i18n="zoomLarge">Büyük</option></select></label>
+          <label><span data-i18n="preview">Önizleme</span>
+            <select id="zoom">
+              <option value="1.5" data-i18n="zoomSmall">Küçük</option>
+              <option value="2.2" selected data-i18n="zoomMedium">Orta</option>
+              <option value="3" data-i18n="zoomLarge">Büyük</option>
+              <option value="fit" data-i18n="zoomFit">Sığdır</option>
+            </select>
+          </label>
         </div>
-        <div class="paper-wrap">
-          <div class="paper" id="paper"></div>
+        <div class="paper-wrap" id="paperWrap">
+          <div class="ruler-wrap">
+            <canvas id="rulerTop" class="ruler ruler-top"></canvas>
+            <canvas id="rulerLeft" class="ruler ruler-left"></canvas>
+            <div class="paper" id="paper"></div>
+          </div>
         </div>
       </main>
     </div>

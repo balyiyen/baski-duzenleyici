@@ -1,4 +1,4 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, rgb } from 'pdf-lib';
 
 export const PT_PER_MM = 72 / 25.4;
 
@@ -30,74 +30,193 @@ function isJpeg(dataUrl) {
   return /^data:image\/jpe?g/.test(dataUrl);
 }
 
-/** items: [{dataUrl, x, y, w, h}] — hepsi mm cinsinden, görsel önce döndürülmüş olmalı. */
-export async function buildPdf({ items, paper, mode = 'separate' }) {
+export function normRotation(deg) {
+  return ((Math.round(Number(deg) || 0) % 360) + 360) % 360;
+}
+
+export function defaultScale() {
+  return { mode: 'percent', percent: 100, manualW: 80, manualH: 100 };
+}
+
+/** Döndürme uygulanmış doğal boyut (mm). natW/natH döndürmeden önceki ölçüdür. */
+export function naturalSize(item) {
+  const rot = normRotation(item.rotation);
+  return rot === 90 || rot === 270
+    ? { w: Number(item.natH) || 0.1, h: Number(item.natW) || 0.1 }
+    : { w: Number(item.natW) || 0.1, h: Number(item.natH) || 0.1 };
+}
+
+/** Öğenin kendi ölçek ayarlarına göre mm cinsinden boyutu. */
+export function computeSize(item, paper) {
+  const { w: natW, h: natH } = naturalSize(item);
+  const s = item.scale || defaultScale();
+  const ar = natH / natW || 1;
+  let w, h;
+  if (s.mode === 'manual') {
+    w = Number(s.manualW) || 1;
+    h = Number(s.manualH) || 1;
+  } else if (s.mode === 'fitWidth') {
+    w = paper.w;
+    h = w * ar;
+  } else if (s.mode === 'fitHeight') {
+    h = paper.h;
+    w = h / ar;
+  } else {
+    const pct = Number(s.percent) || 100;
+    w = natW * (pct / 100);
+    h = natH * (pct / 100);
+  }
+  return { w: Math.max(0.1, w), h: Math.max(0.1, h) };
+}
+
+/** Öğeyi sayfa sınırları içinde tutar. */
+export function clampItem(item, paper) {
+  const w = Number(item.w) || 0;
+  const h = Number(item.h) || 0;
+  item.x = Math.min(Math.max(0, Number(item.x) || 0), Math.max(0, paper.w - w));
+  item.y = Math.min(Math.max(0, Number(item.y) || 0), Math.max(0, paper.h - h));
+  return item;
+}
+
+export function applyGrid(items, grid) {
+  let col = 0, row = 0;
+  const gapX = Math.max(0, Number(grid.gapX) || 0);
+  const gapY = Math.max(0, Number(grid.gapY) || 0);
+  for (const item of items) {
+    item.x = (Number(grid.startX) || 0) + col * (item.w + gapX);
+    item.y = (Number(grid.startY) || 0) + row * (item.h + gapY);
+    col++;
+    if (col >= Math.max(1, Math.round(Number(grid.cols) || 1))) { col = 0; row++; }
+  }
+}
+
+/**
+ * Bir öğenin kopyalarını (item.copies) kendi x/y noktasından başlayarak
+ * satır satır dizer; sayfaya sığmayanlar sonraki sayfalara taşar.
+ */
+export function tilePlacements(item, paper, grid = {}) {
+  const gapX = Math.max(0, Number(grid.gapX) || 0);
+  const gapY = Math.max(0, Number(grid.gapY) || 0);
+  const w = Math.max(0.1, Number(item.w) || 0);
+  const h = Math.max(0.1, Number(item.h) || 0);
+  const x0 = Math.min(Math.max(0, Number(item.x) || 0), Math.max(0, paper.w - w));
+  const y0 = Math.min(Math.max(0, Number(item.y) || 0), Math.max(0, paper.h - h));
+  const copies = Math.min(999, Math.max(1, Math.round(Number(item.copies) || 1)));
+  const cols = Math.max(1, Math.floor((paper.w - x0 + gapX + 1e-6) / (w + gapX)));
+  const rows = Math.max(1, Math.floor((paper.h - y0 + gapY + 1e-6) / (h + gapY)));
+  const perPage = cols * rows;
+  const pages = Math.max(1, Math.ceil(copies / perPage));
+  const list = [];
+  for (let k = 0; k < copies; k++) {
+    const pageOffset = Math.floor(k / perPage);
+    const idx = k % perPage;
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    list.push({
+      copy: k,
+      pageOffset,
+      x: x0 + col * (w + gapX),
+      y: y0 + row * (h + gapY),
+      w,
+      h,
+    });
+  }
+  return { cols, rows, perPage, pages, copies, list };
+}
+
+/** Tüm öğeleri sayfalara böler: pages[pageIndex] = [{ item, x, y, w, h, copy }] */
+export function layoutPages({ items, paper, mode = 'separate', grid = {} }) {
+  if (!items.length) return [];
+  if (mode === 'combine' && items.length === 1) {
+    const t = tilePlacements(items[0], paper, grid);
+    const out = [];
+    for (let p = 0; p < t.pages; p++) {
+      out.push(t.list.filter((c) => c.pageOffset === p).map((c) => ({ item: items[0], ...c })));
+    }
+    return out;
+  }
+  if (mode === 'combine') {
+    const tiles = items.map((it) => ({ it, t: tilePlacements(it, paper, grid) }));
+    const base = [];
+    for (const { it, t } of tiles) {
+      for (const c of t.list) if (c.pageOffset === 0) base.push({ item: it, ...c });
+    }
+    const out = [base];
+    for (const { it, t } of tiles) {
+      for (let p = 1; p < t.pages; p++) {
+        out.push(t.list.filter((c) => c.pageOffset === p).map((c) => ({ item: it, ...c })));
+      }
+    }
+    return out;
+  }
+  const out = [];
+  for (const it of items) {
+    const t = tilePlacements(it, paper, grid);
+    for (let p = 0; p < t.pages; p++) {
+      out.push(t.list.filter((c) => c.pageOffset === p).map((c) => ({ item: it, ...c })));
+    }
+  }
+  return out;
+}
+
+/**
+ * items: [{ dataUrl, x, y, w, h, copies?, rotation? }]
+ * PDF için dataUrl zaten döndürülmüş görsel olmalı (main.js hazırlar).
+ */
+export async function buildPdf({ items, paper, mode = 'separate', grid = {}, cutMarks = false }) {
   if (!items.length) throw new Error('Yazdırılacak dosya yok.');
   const pdf = await PDFDocument.create();
   const pw = paper.w * PT_PER_MM;
   const ph = paper.h * PT_PER_MM;
+  const pages = layoutPages({ items, paper, mode, grid });
+  const embedded = new Map();
 
-  const pages = mode === 'combine'
-    ? [{ page: pdf.addPage([pw, ph]), list: items }]
-    : items.map((item) => ({ page: pdf.addPage([pw, ph]), list: [item] }));
-
-  for (const { page, list } of pages) {
-    for (const item of list) {
-      const bytes = dataUrlToBytes(item.dataUrl);
-      const img = isJpeg(item.dataUrl)
-        ? await pdf.embedJpg(bytes)
-        : await pdf.embedPng(bytes);
-
-      const x = (item.x || 0) * PT_PER_MM;
-      const yTop = (item.y || 0) * PT_PER_MM;
-      const w = (item.w || 0) * PT_PER_MM;
-      const h = (item.h || 0) * PT_PER_MM;
+  for (const placements of pages) {
+    const page = pdf.addPage([pw, ph]);
+    for (const p of placements) {
+      const item = p.item;
+      const dataUrl = item.dataUrl || item.baseDataUrl;
+      if (!dataUrl) throw new Error(`Görsel yok: ${item.name || 'dosya'}`);
+      let img = embedded.get(dataUrl);
+      if (!img) {
+        const bytes = dataUrlToBytes(dataUrl);
+        img = isJpeg(dataUrl) ? await pdf.embedJpg(bytes) : await pdf.embedPng(bytes);
+        embedded.set(dataUrl, img);
+      }
+      const w = p.w * PT_PER_MM;
+      const h = p.h * PT_PER_MM;
       if (w <= 0 || h <= 0) throw new Error(`Geçersiz boyut: ${item.name || 'dosya'}`);
-
       // pdf-lib koordinatı sayfanın altından başlar
-      page.drawImage(img, { x, y: ph - yTop - h, width: w, height: h });
+      const x = p.x * PT_PER_MM;
+      const y = ph - p.y * PT_PER_MM - h;
+      page.drawImage(img, { x, y, width: w, height: h });
+      if (cutMarks) {
+        page.drawRectangle({ x, y, width: w, height: h, borderColor: rgb(0.35, 0.35, 0.35), borderWidth: 0.5 });
+      }
     }
   }
   return await pdf.save();
 }
 
-export function computeSize(item, s, paper) {
-  const ar = item.natH / item.natW || 1;
-  let w, h;
-  if (s.scaleMode === 'manual') {
-    w = s.manualW;
-    h = s.manualH;
-  } else if (s.scaleMode === 'fitWidth') {
-    w = paper.w;
-    h = w * ar;
-  } else if (s.scaleMode === 'fitHeight') {
-    h = paper.h;
-    w = h / ar;
-  } else {
-    w = item.natW * (s.percent / 100);
-    h = item.natH * (s.percent / 100);
-  }
-  return { w: Math.max(0.1, w), h: Math.max(0.1, h) };
+function printItemHtml(p, cutMarks) {
+  const rot = normRotation(p.item.rotation);
+  const src = p.item.baseDataUrl || p.item.dataUrl;
+  const swap = rot === 90 || rot === 270;
+  const uw = swap ? p.h : p.w;
+  const uh = swap ? p.w : p.h;
+  const imgStyle = rot
+    ? `left:50%;top:50%;width:${uw}mm;height:${uh}mm;transform:translate(-50%,-50%) rotate(${rot}deg)`
+    : 'left:0;top:0;width:100%;height:100%';
+  return `<div class="item" style="left:${p.x}mm;top:${p.y}mm;width:${p.w}mm;height:${p.h}mm">` +
+    `<img src="${src}" style="${imgStyle}" alt="">` +
+    (cutMarks ? '<span class="cutline"></span>' : '') +
+    '</div>';
 }
 
-export function applyGrid(items, grid) {
-  let col = 0, row = 0;
-  for (const item of items) {
-    item.x = grid.startX + col * (item.w + grid.gapX);
-    item.y = grid.startY + row * (item.h + grid.gapY);
-    col++;
-    if (col >= Math.max(1, grid.cols)) { col = 0; row++; }
-  }
-}
-
-export function printHtml({ items, paper, mode }) {
-  const pages = mode === 'combine'
-    ? [items]
-    : items.map((item) => [item]);
-  const body = pages.map((list) => `
-    <div class="page">
-      ${list.map((it) => `<img class="item" src="${it.dataUrl}" style="left:${it.x}mm;top:${it.y}mm;width:${it.w}mm;height:${it.h}mm">`).join('')}
-    </div>`).join('');
+export function printHtml({ items, paper, mode, grid = {}, cutMarks = false }) {
+  const pages = layoutPages({ items, paper, mode, grid });
+  const body = pages.map((list) =>
+    `<div class="page">${list.map((p) => printItemHtml(p, cutMarks)).join('')}</div>`).join('');
 
   return `<!doctype html><html lang="tr"><head><meta charset="utf-8">
 <style>
@@ -105,7 +224,9 @@ export function printHtml({ items, paper, mode }) {
 html, body { margin: 0; padding: 0; background: #fff; }
 .page { position: relative; width: ${paper.w}mm; height: ${paper.h}mm; overflow: hidden; break-after: page; page-break-after: always; }
 .page:last-child { break-after: auto; page-break-after: auto; }
-.item { position: absolute; display: block; max-width: none; }
+.item { position: absolute; }
+.item img { position: absolute; display: block; max-width: none; }
+.cutline { position: absolute; inset: 0; border: 0.2mm solid #666; pointer-events: none; }
 @media print { .page { box-shadow: none !important; } }
 </style></head><body>${body}</body></html>`;
 }
