@@ -1,6 +1,6 @@
 {
   "name": "print-layout",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "PDF ve görselleri kağıt üzerinde konumlandırıp yazdırılabilir PDF üreten basit araç",
@@ -15,7 +15,9 @@
     "test:core": "node test/build-test.mjs",
     "test:e2e": "node test/e2e.mjs",
     "test:single": "node test/single.mjs",
-    "test:exe": "node test/tauri-e2e.mjs"
+    "test:exe": "node test/tauri-e2e.mjs",
+    "test:update": "node test/update-e2e.mjs",
+    "test:update-net": "node test/update-network.mjs"
   },
   "dependencies": {
     "pdf-lib": "^1.17.1",

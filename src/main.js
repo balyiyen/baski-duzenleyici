@@ -110,6 +110,144 @@ function status(key, vars = {}, err = false) {
   renderStatus();
 }
 
+/* ---------- uygulama içi güncelleme (yalnızca masaüstü exe) ---------- */
+
+const update = {
+  version: '',
+  phase: 'idle', // idle | checking | downloading | ready | applying
+  info: null,
+  lastError: '',
+};
+
+function updateButtonKey() {
+  switch (update.phase) {
+    case 'checking': return 'updateChecking';
+    case 'downloading': return 'updateDownloading';
+    case 'ready': return 'updateReadyBtn';
+    case 'applying': return 'updateApplying';
+    default: return update.lastError ? 'updateRetry' : 'updateBtn';
+  }
+}
+
+function renderUpdateUi() {
+  const box = $('updateBox');
+  if (!box) return;
+  box.hidden = !inTauri;
+  if (!inTauri) return;
+  $('versionLabel').textContent = update.version ? t('updateVersion', { v: update.version }) : '';
+  const btn = $('updateBtn');
+  const busy = update.phase === 'checking' || update.phase === 'downloading' || update.phase === 'applying';
+  btn.disabled = busy;
+  btn.textContent = t(updateButtonKey());
+  btn.classList.toggle('ready', update.phase === 'ready');
+  $('updateManual').classList.toggle('attention', !!update.lastError);
+}
+
+async function applyStagedUpdate() {
+  if (!inTauri || update.phase === 'applying') return;
+  update.phase = 'applying';
+  renderUpdateUi();
+  status('updateApplyingStatus', { latest: update.info?.latest || '' });
+  try {
+    // Durum mesajı görünsün diye kısa bekle; başarılıysa süreç yeni sürümle yeniden başlar.
+    await new Promise((r) => setTimeout(r, 350));
+    await invoke('apply_update');
+  } catch (e) {
+    update.phase = 'ready';
+    update.lastError = String(e);
+    renderUpdateUi();
+    status('updateError', { msg: String(e) }, true);
+  }
+}
+
+async function runUpdate({ manual = false } = {}) {
+  if (!inTauri) return;
+  if (update.phase === 'checking' || update.phase === 'downloading' || update.phase === 'applying') return;
+  if (update.phase === 'ready') return applyStagedUpdate();
+
+  update.phase = 'checking';
+  update.lastError = '';
+  renderUpdateUi();
+  if (manual) status('updateCheckingStatus');
+
+  let info;
+  try {
+    info = await invoke('check_update');
+  } catch (e) {
+    update.phase = 'idle';
+    if (manual) {
+      update.lastError = String(e);
+      status('updateCheckError', { msg: String(e) }, true);
+    }
+    renderUpdateUi();
+    return;
+  }
+  update.info = info;
+  if (!info.hasUpdate) {
+    update.phase = 'idle';
+    renderUpdateUi();
+    if (manual) status('updateUpToDate', { v: info.current });
+    return;
+  }
+  if (!info.url || !info.digest) {
+    update.phase = 'idle';
+    update.lastError = t('updateNoAsset');
+    renderUpdateUi();
+    if (manual) status('updateNoAsset', {}, true);
+    return;
+  }
+
+  update.phase = 'downloading';
+  renderUpdateUi();
+  status('updateDownloadingStatus', { latest: info.latest });
+  try {
+    await invoke('download_update', { url: info.url, digest: info.digest });
+  } catch (e) {
+    update.phase = 'idle';
+    update.lastError = String(e);
+    renderUpdateUi();
+    status('updateError', { msg: String(e) }, true);
+    return;
+  }
+
+  update.phase = 'ready';
+  renderUpdateUi();
+  status('updateStagedStatus', { latest: info.latest });
+
+  // Kullanıcı bir dosya yüklemediyse (iş kaybı olmayacaksa) otomatik yeniden başlat.
+  const noWork = state.items.length === 0 && !cropState;
+  const shouldAutoApply = manual ? state.items.length === 0 : noWork;
+  if (shouldAutoApply) {
+    await new Promise((r) => setTimeout(r, 700));
+    if (update.phase === 'ready' && state.items.length === 0 && !cropState) {
+      await applyStagedUpdate();
+    }
+  }
+}
+
+async function initUpdateUi() {
+  if (!inTauri) return;
+  renderUpdateUi();
+  try {
+    update.version = await invoke('app_version');
+  } catch { /* sürüm alınamadıysa buton yine çalışır */ }
+  renderUpdateUi();
+
+  $('updateBtn').addEventListener('click', () => runUpdate({ manual: true }));
+  $('updateManual').addEventListener('click', async () => {
+    try {
+      await invoke('open_release_page');
+    } catch (e) {
+      status('updateError', { msg: String(e) }, true);
+    }
+  });
+
+  // Açılışta sessizce denetle; internet yoksa/hata olursa kullanıcıyı rahatsız etme.
+  setTimeout(() => { if (update.phase === 'idle') runUpdate({ manual: false }); }, 1500);
+  // Uzun süre açık kalan uygulamada birkaç saatte bir yeniden denetle.
+  setInterval(() => { if (update.phase === 'idle' && !update.info?.hasUpdate) runUpdate({ manual: false }); }, 4 * 60 * 60 * 1000);
+}
+
 /* ---------- geri al / yinele ---------- */
 
 const history = { undo: [], redo: [] };
@@ -1240,6 +1378,7 @@ function init() {
     renderFileList();
     renderPaper();
     renderStatus();
+    renderUpdateUi();
     syncControls();
   });
 
@@ -1247,6 +1386,7 @@ function init() {
   renderFileList();
   syncControls();
   updateHistoryButtons();
+  initUpdateUi();
 }
 
 init();

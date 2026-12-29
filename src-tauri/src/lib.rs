@@ -1,4 +1,23 @@
 use base64::Engine;
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const UPDATE_API: &str = "https://api.github.com/repos/balyiyen/baski-duzenleyici/releases/latest";
+const RELEASE_PAGE: &str = "https://github.com/balyiyen/baski-duzenleyici/releases/latest";
+const ASSET_PREFIX: &str = "https://github.com/balyiyen/baski-duzenleyici/releases/download/";
+const EXE_ASSET: &str = "Baski-Duzenleyici.exe";
+
+/// Konsol penceresi açmadan komut çalıştırır (Windows).
+#[cfg(windows)]
+fn hidden_command(program: &str) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut cmd = std::process::Command::new(program);
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd
+}
 
 /// WebView2 çalışma zamanı yoksa Microsoft'un resmi bootstrapper'ını indirip
 /// sessizce kurar. Windows 10/11'de normalde zaten kurulu olduğu için bu adım
@@ -29,7 +48,7 @@ fn ensure_webview2() {
 $out = Join-Path $env:TEMP 'MicrosoftEdgeWebview2Setup.exe';
 try { Invoke-WebRequest -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $out -UseBasicParsing } catch {}
 if (Test-Path $out) { Start-Process $out -ArgumentList '/silent','/install' -Wait }"#;
-    let _ = std::process::Command::new("powershell")
+    let _ = hidden_command("powershell")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", script])
         .status();
 }
@@ -68,12 +87,276 @@ fn save_pdf(base64_data: String, default_name: String) -> Result<Option<String>,
     Ok(Some(path.to_string_lossy().to_string()))
 }
 
+/* ---------- uygulama içi güncelleme ---------- */
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateInfo {
+    current: String,
+    latest: String,
+    has_update: bool,
+    url: Option<String>,
+    digest: Option<String>,
+    size: Option<u64>,
+    release_url: String,
+    notes: Option<String>,
+}
+
+#[tauri::command]
+fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+fn version_parts(v: &str) -> Vec<u64> {
+    let s = v.trim().trim_start_matches(|c| c == 'v' || c == 'V');
+    let core = s.split(|c| c == '-' || c == '+').next().unwrap_or(s);
+    core.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect()
+}
+
+fn is_newer(latest: &str, current: &str) -> bool {
+    let a = version_parts(latest);
+    let b = version_parts(current);
+    let n = a.len().max(b.len());
+    for i in 0..n {
+        let x = a.get(i).copied().unwrap_or(0);
+        let y = b.get(i).copied().unwrap_or(0);
+        if x != y {
+            return x > y;
+        }
+    }
+    false
+}
+
+fn http_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .user_agent("Baski-Duzenleyici-Updater")
+        .timeout(Duration::from_secs(timeout_secs))
+        .connect_timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| format!("HTTP istemcisi oluşturulamadı: {e}"))
+}
+
+fn is_pe(bytes: &[u8]) -> bool {
+    bytes.len() >= 2 && &bytes[..2] == b"MZ"
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let out = hasher.finalize();
+    let mut s = String::with_capacity(out.len() * 2);
+    for b in out {
+        s.push_str(&format!("{b:02x}"));
+    }
+    s
+}
+
+fn exe_paths() -> Result<(PathBuf, PathBuf, PathBuf), String> {
+    let exe = std::env::current_exe().map_err(|e| format!("Uygulama yolu bulunamadı: {e}"))?;
+    let name = exe
+        .file_name()
+        .ok_or("Uygulama adı bulunamadı")?
+        .to_string_lossy()
+        .to_string();
+    let dir = exe.parent().ok_or("Uygulama klasörü bulunamadı")?.to_path_buf();
+    let staged = dir.join(format!("{name}.update"));
+    let old = dir.join(format!("{name}.old"));
+    Ok((exe, staged, old))
+}
+
+/// GitHub'daki en son sürümü denetler ve güncelleme bilgisini döner.
+#[tauri::command]
+async fn check_update() -> Result<UpdateInfo, String> {
+    let current = env!("CARGO_PKG_VERSION").to_string();
+    let client = http_client(15)?;
+    let res = client
+        .get(UPDATE_API)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| format!("GitHub'a ulaşılamadı: {e}"))?;
+    if !res.status().is_success() {
+        return Err(format!("GitHub yanıtı: HTTP {}", res.status().as_u16()));
+    }
+    let json: serde_json::Value = res.json().await.map_err(|e| format!("Yanıt okunamadı: {e}"))?;
+    let tag = json.get("tag_name").and_then(|v| v.as_str()).unwrap_or("").trim();
+    let latest = tag.trim_start_matches(|c| c == 'v' || c == 'V').to_string();
+    if latest.is_empty() {
+        return Err("Sürüm bilgisi okunamadı".to_string());
+    }
+    let mut url = None;
+    let mut digest = None;
+    let mut size = None;
+    if let Some(assets) = json.get("assets").and_then(|v| v.as_array()) {
+        for a in assets {
+            if a.get("name").and_then(|v| v.as_str()) == Some(EXE_ASSET) {
+                url = a.get("browser_download_url").and_then(|v| v.as_str()).map(|s| s.to_string());
+                digest = a.get("digest").and_then(|v| v.as_str()).map(|s| s.to_string());
+                size = a.get("size").and_then(|v| v.as_u64());
+                break;
+            }
+        }
+    }
+    let has_update = is_newer(&latest, &current);
+    Ok(UpdateInfo {
+        current,
+        latest,
+        has_update,
+        url,
+        digest,
+        size,
+        release_url: json
+            .get("html_url")
+            .and_then(|v| v.as_str())
+            .unwrap_or(RELEASE_PAGE)
+            .to_string(),
+        notes: json.get("body").and_then(|v| v.as_str()).map(|s| s.to_string()),
+    })
+}
+
+/// Yeni exe'yi indirir, SHA-256 ve MZ başlığıyla doğrular, çalışan exe'nin
+/// yanına `<exe>.update` olarak yazar. Değiştirme işlemi `apply_update`'te yapılır.
+#[tauri::command]
+async fn download_update(url: String, digest: String) -> Result<(), String> {
+    if !url.starts_with(ASSET_PREFIX) {
+        return Err("İndirme adresi beklenmeyen kaynaktan".to_string());
+    }
+    let expected = digest
+        .strip_prefix("sha256:")
+        .ok_or("Sürümde SHA-256 özeti yok")?
+        .to_lowercase();
+    if expected.len() != 64 || !expected.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("SHA-256 özeti geçersiz".to_string());
+    }
+    let (_exe, staged, _old) = exe_paths()?;
+    if staged.exists() {
+        let _ = std::fs::remove_file(&staged);
+    }
+    let client = http_client(180)?;
+    let res = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("İndirme başlatılamadı: {e}"))?;
+    if !res.status().is_success() {
+        return Err(format!("İndirme yanıtı: HTTP {}", res.status().as_u16()));
+    }
+    let bytes = res.bytes().await.map_err(|e| format!("İndirme tamamlanamadı: {e}"))?;
+    if bytes.len() < 1_000_000 || !is_pe(&bytes) {
+        return Err("İndirilen dosya geçerli bir uygulama değil".to_string());
+    }
+    if sha256_hex(&bytes) != expected {
+        return Err("İndirilen dosyanın SHA-256 doğrulaması tutmadı".to_string());
+    }
+    std::fs::write(&staged, &bytes).map_err(|e| format!("Güncelleme yazılamadı: {e}"))?;
+    // Diske yazıldıktan sonra geri okuyup doğrula (antivirüs silmiş olabilir).
+    let written = std::fs::read(&staged).map_err(|e| format!("Güncelleme doğrulanamadı: {e}"))?;
+    if written.len() < 1_000_000 || !is_pe(&written) || sha256_hex(&written) != expected {
+        let _ = std::fs::remove_file(&staged);
+        return Err("Güncelleme dosyası doğrulamadan geçemedi (antivirüs engellemiş olabilir)".to_string());
+    }
+    Ok(())
+}
+
+/// Çalışan exe'yi `.old` olarak yedekler, yeni exe'yi yerine koyar, yeni sürümü
+/// başlatır ve bu süreci sonlandırır. Windows çalışan exe'yi silemez ama
+/// aynı klasörde yeniden adlandırabilir.
+#[tauri::command]
+fn apply_update() -> Result<(), String> {
+    let (exe, staged, old) = exe_paths()?;
+    if !staged.is_file() {
+        return Err("İndirilmiş güncelleme bulunamadı".to_string());
+    }
+    let bytes = std::fs::read(&staged).map_err(|e| format!("Güncelleme okunamadı: {e}"))?;
+    if bytes.len() < 1_000_000 || !is_pe(&bytes) {
+        return Err("Güncelleme dosyası geçersiz".to_string());
+    }
+    if old.exists() {
+        std::fs::remove_file(&old).map_err(|e| format!("Önceki sürüm yedeği silinemedi: {e}"))?;
+    }
+    std::fs::rename(&exe, &old).map_err(|e| format!("Çalışan uygulama yedeklenemedi: {e}"))?;
+    if let Err(e) = std::fs::rename(&staged, &exe) {
+        let _ = std::fs::rename(&old, &exe);
+        return Err(format!("Yeni sürüm yerleştirilemedi: {e}"));
+    }
+    // Eski süreç tamamen kapanana kadar kısa bir bekleme sonrası yeni sürümü
+    // ayrı bir yardımcıyla başlat; böylece WebView2 aynı anda iki kez açılmaz.
+    #[cfg(windows)]
+    let spawn = {
+        let exe_s = exe.to_string_lossy().replace('\'', "''");
+        let dir_s = exe
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .to_string_lossy()
+            .replace('\'', "''");
+        let script = format!(
+            "Start-Sleep -Milliseconds 800; Start-Process -FilePath '{exe_s}' -ArgumentList '--updated' -WorkingDirectory '{dir_s}'"
+        );
+        hidden_command("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
+            .spawn()
+    };
+    #[cfg(not(windows))]
+    let spawn = std::process::Command::new(&exe).arg("--updated").spawn();
+
+    if let Err(e) = spawn {
+        let _ = std::fs::remove_file(&exe);
+        let _ = std::fs::rename(&old, &exe);
+        return Err(format!("Yeni sürüm başlatılamadı: {e}"));
+    }
+    std::process::exit(0);
+}
+
+/// Açılışta önceki güncellemeden kalan `.old` / yarım `.update` dosyalarını temizler.
+fn cleanup_old_update() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let Some(name) = exe.file_name().map(|n| n.to_string_lossy().to_string()) else { return };
+    let Some(dir) = exe.parent().map(|d| d.to_path_buf()) else { return };
+    let _ = std::fs::remove_file(dir.join(format!("{name}.update")));
+    let old = dir.join(format!("{name}.old"));
+    if old.exists() {
+        std::thread::spawn(move || {
+            for _ in 0..30 {
+                if std::fs::remove_file(&old).is_ok() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        });
+    }
+}
+
+/// Manuel indirme için GitHub sürümler sayfasını varsayılan tarayıcıda açar.
+#[tauri::command]
+fn open_release_page() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        hidden_command("cmd")
+            .args(["/C", "start", "", RELEASE_PAGE])
+            .spawn()
+            .map_err(|e| format!("Tarayıcı açılamadı: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Bu özellik yalnızca Windows'ta destekleniyor".to_string())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(windows)]
     ensure_webview2();
+    cleanup_old_update();
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![save_pdf])
+        .invoke_handler(tauri::generate_handler![
+            save_pdf,
+            app_version,
+            check_update,
+            download_update,
+            apply_update,
+            open_release_page
+        ])
         .run(tauri::generate_context!())
         .expect("Baskı Düzenleyici başlatılamadı");
 }

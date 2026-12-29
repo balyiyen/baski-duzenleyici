@@ -11,6 +11,11 @@
     <header>
       <h1 data-i18n="appTitle">🖨️ Baskı Düzenleyici</h1>
       <span class="hint" data-i18n="headerHint">PDF / JPG / PNG → kağıt üzerinde konumla → PDF indir veya yazdır</span>
+      <div class="update-box" id="updateBox" hidden>
+        <span class="version-label" id="versionLabel"></span>
+        <button type="button" class="update-btn" id="updateBtn">🔄 Güncelle</button>
+        <button type="button" class="update-manual" id="updateManual" data-i18n="manualUpdate" data-i18n-title="manualUpdateTitle" title="GitHub'dan manuel indir">⬇ Manuel indir</button>
+      </div>
       <div class="lang-switch" role="group" aria-label="Language">
         <button type="button" data-lang-btn="tr">🇹🇷 Türkçe</button>
         <button type="button" data-lang-btn="en">🇬🇧 English</button>

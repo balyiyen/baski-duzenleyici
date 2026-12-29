@@ -1,9 +1,11 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import puppeteer from 'puppeteer-core';
 import { writeFixturePdf } from './fixture.mjs';
 
+const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
 const exe = path.resolve('Baski-Duzenleyici.exe');
 if (!fs.existsSync(exe)) { console.error('Önce npm.cmd run build:exe'); process.exit(1); }
 const pdf = await writeFixturePdf(path.resolve('test/fixture.pdf'));
@@ -14,8 +16,13 @@ const downloads = path.resolve('test/downloads');
 fs.mkdirSync(downloads, { recursive: true });
 
 const port = 9333;
+const profile = process.env.WEBVIEW2_USER_DATA_FOLDER || path.join(os.tmpdir(), 'opencode', 'baski-webview-test');
 const child = spawn(exe, [], {
-  env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
+  env: {
+    ...process.env,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+    WEBVIEW2_USER_DATA_FOLDER: profile,
+  },
   stdio: 'ignore',
 });
 
@@ -74,6 +81,53 @@ try {
     throw new Error('Türkçe dosya adı arayüzde bozuk');
   }
   if (!info.status.includes('öğe eklendi')) throw new Error('Türkçe durum mesajı bozuk');
+
+  // 1b) Güncelleme arayüzü: sürüm etiketi + Güncelle + Manuel indir görünür olmalı
+  const updateUi = await waitFor(async () => {
+    const v = await page.evaluate(() => {
+      const box = document.getElementById('updateBox');
+      return {
+        hidden: box.hidden,
+        version: document.getElementById('versionLabel').textContent,
+        btn: document.getElementById('updateBtn').textContent,
+        btnDisabled: document.getElementById('updateBtn').disabled,
+        manual: document.getElementById('updateManual').textContent,
+      };
+    });
+    return v.hidden ? null : v;
+  }, 15000);
+  console.log('Güncelleme arayüzü:', JSON.stringify(updateUi));
+  if (updateUi.version !== `v${pkg.version}`) throw new Error('Sürüm etiketi package.json ile uyuşmuyor');
+  if (!updateUi.btn || !updateUi.manual) throw new Error('Güncelleme butonları görünmüyor');
+
+  // 1c) Başlık yerleşimi: güncelleme kutusu ve dil seçici tek satırda, taşmadan sağda
+  const layout = await page.evaluate(() => {
+    const rect = (sel) => {
+      const b = document.querySelector(sel).getBoundingClientRect();
+      return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), h: Math.round(b.height) };
+    };
+    return {
+      vw: window.innerWidth,
+      header: rect('header'),
+      hint: rect('header .hint'),
+      update: rect('#updateBox'),
+      lang: rect('.lang-switch'),
+    };
+  });
+  console.log('Başlık yerleşimi:', JSON.stringify(layout));
+  if (layout.header.h > 70) throw new Error('Başlık tek satıra sığmıyor');
+  if (layout.lang.r > layout.vw || layout.update.r > layout.lang.l || layout.update.l < layout.hint.r) {
+    throw new Error('Başlık öğeleri çakışıyor/taşıyor');
+  }
+  const upd = await page.evaluate(async () => {
+    try {
+      return { ok: true, info: await window.__TAURI_INTERNALS__.invoke('check_update', {}) };
+    } catch (e) {
+      return { ok: false, err: String(e) };
+    }
+  });
+  console.log('Güncelleme denetimi:', JSON.stringify(upd.ok ? { current: upd.info.current, latest: upd.info.latest, hasUpdate: upd.info.hasUpdate } : { hata: upd.err }));
+  if (upd.ok && upd.info.current !== pkg.version) throw new Error('check_update sürümü yanlış döndürdü');
 
   // 2) PDF indir → yerel "Farklı Kaydet" penceresi (UI Automation ile doldurulur)
   const target = path.join(downloads, 'tauri_cikti.pdf');

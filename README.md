@@ -28,6 +28,7 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 - Baskı öncesi **gerçek kağıt önizlemesi** gösterir; boşa kağıt harcamazsın.
 - Sonucu **PDF olarak indirir** veya **kaydetmeden yazıcıya** gönderir.
 - Kargo etiketlerindeki karmaşık maske/blend yapılarını bozmadan basar.
+- Masaüstü sürümü **kendini otomatik günceller**: açılışta yeni sürüm varsa indirir, doğrular ve açık işin yoksa yeniden başlayarak güncellenir.
 
 ## Kurulum
 
@@ -37,7 +38,12 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 
 Tarayıcıda çalışan tek dosya sürümü de duruyor: [`Baski-Duzenleyici.html`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html) — indir, çift tıkla, çevrimdışı açılır. `start.bat` önce exe'yi, yoksa HTML dosyasını açar.
 
-İndirilecek tek dosya: [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe) (yaklaşık 3,5 MB) · alternatif: [`Baski-Duzenleyici.html`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html) (yaklaşık 2 MB).
+İndirilecek tek dosya: [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe) (yaklaşık 5,2 MB) · alternatif: [`Baski-Duzenleyici.html`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html) (yaklaşık 2 MB).
+
+### Güncelleme
+
+- **Otomatik:** Uygulama her açılışta GitHub'daki son sürümü kendisi denetler. Yeni sürüm varsa indirir, SHA-256 ile doğrular; iş yapmıyorsan yeniden başlayıp güncellenir. O sırada üzerinde çalıştığın dosyalar varsa silinmez; üstteki yeşil **🔄 Yeniden başlat ve güncelle** butonuna basınca geçer.
+- **Elle:** Üstteki **🔄 Güncelle** butonu denetimi hemen başlatır. Bir sorun olursa **⬇ Manuel indir** GitHub sürümler sayfasını tarayıcıda açar; yeni exe'yi indirip eskisinin üzerine koyman yeterli (dosyaların kaybolmaz).
 
 ## Kullanım
 
@@ -59,6 +65,7 @@ Tarayıcıda çalışan tek dosya sürümü de duruyor: [`Baski-Duzenleyici.html
 | **Çoğaltma** | Kopya sayısı ile döşeme, otomatik sayfalama, kesim çizgileri, seçileni kopyala |
 | **Düzenleme** | Geri al / yinele (Ctrl+Z / Ctrl+Y), seçili öğeyi sil (Delete) |
 | **Çoklu dosya** | Her dosya ayrı sayfa veya hepsi tek sayfada |
+| **Güncelleme** | Exe: açılışta otomatik denetim + indirme; tek tuşla güncelle, manuel indirme seçeneği (HTML sürümünde yok) |
 | **Dil** | Türkçe / English |
 
 ## Geliştirici
@@ -71,10 +78,11 @@ npm.cmd run test:e2e   # tarayıcı testi (dev sunucusu açıkken)
 npm.cmd run build      # tek dosyalık Baski-Duzenleyici.html üretir
 npm.cmd run test:single # üretilen tek dosyayı file:// üzerinde test eder
 npm.cmd run build:exe  # Windows exe'sini üretir (Rust + Visual Studio C++ Build Tools gerekir)
-npm.cmd run test:exe   # derlenmiş exe'yi uçtan uca test eder (yükleme, kaydetme, yazdırma)
+npm.cmd run test:exe   # derlenmiş exe'yi uçtan uca test eder (yükleme, kaydetme, yazdırma, güncelleme arayüzü)
+npm.cmd run test:update # güncelleme değiştirmeyi geçici klasörde test eder (ağa çıkmaz)
 ```
 
-Kaynak kod `src/` altındadır; tek dosya `vite-plugin-singlefile` ile oluşturulur (`pdfjs` worker'ı blob olarak gömülüdür). Masaüstü kabuğu `src-tauri/` altında Tauri 2 ile yazılmıştır: arayüz aynı HTML'dir, **PDF indir** yerel "Farklı Kaydet" penceresini açar, **Yazdır** WebView2 yazdırma önizlemesini açar. WebView2 eksikse uygulama ilk açılışta resmi bootstrapper'ı indirip sessizce kurar.
+Kaynak kod `src/` altındadır; tek dosya `vite-plugin-singlefile` ile oluşturulur (`pdfjs` worker'ı blob olarak gömülüdür). Masaüstü kabuğu `src-tauri/` altında Tauri 2 ile yazılmıştır: arayüz aynı HTML'dir, **PDF indir** yerel "Farklı Kaydet" penceresini açar, **Yazdır** WebView2 yazdırma önizlemesini açar. WebView2 eksikse uygulama ilk açılışta resmi bootstrapper'ı indirip sessizce kurar. Güncelleyici GitHub Releases API'sinden `releases/latest` yanıtını ve `Baski-Duzenleyici.exe` asset'inin SHA-256 özetini okur; yeni sürüm yayınlarken `Cargo.toml` / `tauri.conf.json` / `package.json` sürümünü artırıp `vX.Y.Z` etiketiyle exe asset'ini yükle (önce eski exe'yi indirmiş bir kullanıcı, yeni sürümü yüklediğinden bir sonraki sürümde otomatik güncellenir).
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
 

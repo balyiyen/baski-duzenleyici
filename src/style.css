@@ -6,10 +6,24 @@ header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; back
 header h1 { font-size: 18px; margin: 0; white-space: nowrap; }
 .hint { opacity: .75; font-size: 12px; }
 .hint.small { font-size: 11px; margin: 6px 0 0; }
+header .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lang-switch { margin-left: auto; display: flex; gap: 4px; flex: none; }
 .lang-switch button { padding: 6px 10px; border: 1px solid #4a5266; border-radius: 999px; background: #323a4f; color: #fff; font-size: 12px; cursor: pointer; }
 .lang-switch button:hover { background: #3d4761; }
 .lang-switch button.active { background: #2f66d8; border-color: #2f66d8; }
+.update-box { display: flex; align-items: center; gap: 6px; flex: none; }
+.update-box:not([hidden]) { margin-left: auto; }
+.update-box:not([hidden]) + .lang-switch { margin-left: 0; }
+.version-label { font-size: 11px; opacity: .65; white-space: nowrap; }
+.update-btn { padding: 6px 10px; border: 1px solid #4a5266; border-radius: 999px; background: #323a4f; color: #fff; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.update-btn:hover:not(:disabled) { background: #3d4761; }
+.update-btn:disabled { opacity: .65; cursor: default; }
+.update-btn.ready { background: #2f7d4f; border-color: #2f7d4f; font-weight: 600; }
+.update-btn.ready:hover:not(:disabled) { background: #266a42; }
+.update-manual { padding: 6px 10px; border: 1px solid #4a5266; border-radius: 999px; background: transparent; color: #dfe5f2; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.update-manual:hover { background: #323a4f; }
+.update-manual.attention { border-color: #e0b03a; color: #ffd97a; }
+@media (max-width: 1120px) { header .hint { display: none; } }
 .main { display: flex; flex: 1; min-height: 0; }
 footer { flex: none; display: flex; justify-content: center; align-items: center; padding: 8px; background: #22283a; border-top: 1px solid #39415a; }
 footer .telegram { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; background: #229ed9; color: #fff; text-decoration: none; font-size: 12px; font-weight: 600; }

@@ -51,8 +51,14 @@ const state = await page.evaluate(() => ({
   pageInfo: document.getElementById('pageInfo').textContent,
   tileInfo: document.getElementById('tileInfo').textContent,
   rotated: !!document.querySelector('.paper .item .crop-view')?.style.transform.includes('rotate(90deg)'),
+  updateHidden: document.getElementById('updateBox').hidden,
+  langRight: Math.round(window.innerWidth - document.querySelector('.lang-switch').getBoundingClientRect().right),
+  headerH: Math.round(document.querySelector('header').getBoundingClientRect().height),
 }));
 console.log('Tek dosya durumu:', JSON.stringify(state));
+if (!state.updateHidden) errors.push('Güncelleme kutusu HTML sürümünde görünür olmamalı');
+if (state.langRight < 0 || state.langRight > 40) errors.push('Dil seçici sağ üstte değil');
+if (state.headerH > 70) errors.push('Başlık beklenenden yüksek (satır kaydı olabilir)');
 
 // 3) Geri al
 await page.click('#undo');
