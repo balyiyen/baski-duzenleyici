@@ -8,6 +8,11 @@
 
 <p align="center"><i>Place it on paper, print it.</i></p>
 
+<p align="center">
+  <img alt="" src="https://img.shields.io/badge/no%20install%20needed-c9a24a?style=flat-square">
+  <img alt="" src="https://img.shields.io/badge/single%20file-EXE%20%2B%20HTML-2b2620?style=flat-square">
+</p>
+
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
 
 A small tool that places PDF, JPG and PNG files anywhere on a sheet of paper, then exports a print-ready PDF or sends it straight to the printer. Shipping labels, invitations, stickers — you see the position before you commit.

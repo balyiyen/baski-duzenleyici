@@ -8,6 +8,11 @@
 
 <p align="center"><i>Kağıda yerleştir, yazdır.</i></p>
 
+<p align="center">
+  <img alt="" src="https://img.shields.io/badge/kurulum-gerekmez-c9a24a?style=flat-square">
+  <img alt="" src="https://img.shields.io/badge/tek%20dosya-EXE%20%2B%20HTML-2b2620?style=flat-square">
+</p>
+
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
 
 PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; sonucu PDF olarak indiren ya da doğrudan yazdıran basit bir araç. Kargo etiketi, davetiye, sticker — ne basacaksan önce yerini görürsün.
