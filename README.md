@@ -9,8 +9,8 @@
 <p align="center"><i>Kağıda yerleştir, yazdır.</i></p>
 
 <p align="center">
-  <img alt="" src="https://img.shields.io/badge/kurulum-gerekmez-c9a24a?style=flat-square">
-  <img alt="" src="https://img.shields.io/badge/tek%20dosya-EXE%20%2B%20HTML-2b2620?style=flat-square">
+  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe"><img alt="Windows .EXE indir" src="https://img.shields.io/badge/indir-.EXE-2f66d8?style=for-the-badge"></a>
+  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html"><img alt="HTML indir" src="https://img.shields.io/badge/indir-.HTML-e34f26?style=for-the-badge"></a>
 </p>
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
@@ -30,13 +30,13 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 
 ## Kurulum
 
-> **Kurulum gerekmez.** Windows'ta [`Baski-Duzenleyici.exe`](Baski-Duzenleyici.exe) dosyasını indirip çift tıkla; kendi penceresinde açılır. WebView2 çalışma zamanı yoksa ilk açılışta arka planda otomatik indirilip kurulur, başka bir şey yapman gerekmez. Node.js gerekmez.
+> **Kurulum gerekmez.** Windows'ta [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe) dosyasını indirip çift tıkla; kendi penceresinde açılır. WebView2 çalışma zamanı yoksa ilk açılışta arka planda otomatik indirilip kurulur, başka bir şey yapman gerekmez. Node.js gerekmez.
 
 İmzasız bir exe olduğu için Windows SmartScreen "Windows kişisel bilgisayarınızı korudu" derse **Daha fazla bilgi → Yine de çalıştır** de.
 
-Tarayıcıda çalışan tek dosya sürümü de duruyor: [`Baski-Duzenleyici.html`](Baski-Duzenleyici.html) — çift tıkla, çevrimdışı açılır. `start.bat` önce exe'yi, yoksa HTML dosyasını açar.
+Tarayıcıda çalışan tek dosya sürümü de duruyor: [`Baski-Duzenleyici.html`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html) — indir, çift tıkla, çevrimdışı açılır. `start.bat` önce exe'yi, yoksa HTML dosyasını açar.
 
-İndirilecek tek dosya: [`Baski-Duzenleyici.exe`](Baski-Duzenleyici.exe) (yaklaşık 3,5 MB) · alternatif: [`Baski-Duzenleyici.html`](Baski-Duzenleyici.html) (yaklaşık 2 MB).
+İndirilecek tek dosya: [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe) (yaklaşık 3,5 MB) · alternatif: [`Baski-Duzenleyici.html`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html) (yaklaşık 2 MB).
 
 ## Kullanım
 

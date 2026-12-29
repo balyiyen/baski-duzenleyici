@@ -9,8 +9,8 @@
 <p align="center"><i>Place it on paper, print it.</i></p>
 
 <p align="center">
-  <img alt="" src="https://img.shields.io/badge/no%20install%20needed-c9a24a?style=flat-square">
-  <img alt="" src="https://img.shields.io/badge/single%20file-EXE%20%2B%20HTML-2b2620?style=flat-square">
+  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe"><img alt="Download Windows .EXE" src="https://img.shields.io/badge/download-.EXE-2f66d8?style=for-the-badge"></a>
+  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html"><img alt="Download HTML" src="https://img.shields.io/badge/download-.HTML-e34f26?style=for-the-badge"></a>
 </p>
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
@@ -30,13 +30,13 @@ A small tool that places PDF, JPG and PNG files anywhere on a sheet of paper, th
 
 ## Install
 
-> **No install needed.** On Windows, download [`Baski-Duzenleyici.exe`](Baski-Duzenleyici.exe) and double-click it; it opens in its own window. If the WebView2 runtime is missing, it is downloaded and installed automatically in the background on first launch — you don't need to do anything else. No Node.js required.
+> **No install needed.** On Windows, download [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe) and double-click it; it opens in its own window. If the WebView2 runtime is missing, it is downloaded and installed automatically in the background on first launch — you don't need to do anything else. No Node.js required.
 
 Because the exe is unsigned, Windows SmartScreen may say "Windows protected your PC"; choose **More info → Run anyway**.
 
-The single-file browser version is still available: [`Baski-Duzenleyici.html`](Baski-Duzenleyici.html) — double-click and it works offline. `start.bat` launches the exe if present, otherwise the HTML file.
+The single-file browser version is still available: [`Baski-Duzenleyici.html`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html) — download, double-click and it works offline. `start.bat` launches the exe if present, otherwise the HTML file.
 
-Single downloadable file: [`Baski-Duzenleyici.exe`](Baski-Duzenleyici.exe) (about 3.5 MB) · alternative: [`Baski-Duzenleyici.html`](Baski-Duzenleyici.html) (about 2 MB).
+Single downloadable file: [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe) (about 3.5 MB) · alternative: [`Baski-Duzenleyici.html`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html) (about 2 MB).
 
 ## Usage
 
