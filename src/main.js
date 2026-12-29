@@ -1,4 +1,5 @@
 import './style.css';
+import { invoke } from '@tauri-apps/api/core';
 import {
   PAPER_PRESETS, computeSize, applyGrid, clampItem, defaultScale,
   layoutPages, tilePlacements, buildPdf, printHtml, normRotation, naturalSize,
@@ -30,6 +31,43 @@ const state = {
 let nextUid = 1;
 const newId = () => `u${nextUid++}`;
 const round1 = (v) => Math.round(v * 10) / 10;
+const inTauri = typeof window !== 'undefined' && !!window.__TAURI_INTERNALS__;
+
+async function blobToBase64(blob) {
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < buf.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, buf.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function printHtmlDocument(html) {
+  document.querySelectorAll('iframe.print-frame').forEach((f) => f.remove());
+  const iframe = document.createElement('iframe');
+  iframe.className = 'print-frame';
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:600px;border:0;';
+  document.body.appendChild(iframe);
+  const doc = iframe.contentDocument;
+  doc.open();
+  doc.write(html);
+  doc.close();
+  const imgs = Array.from(doc.images);
+  const wait = imgs.map((img) => (img.complete ? Promise.resolve() : new Promise((r) => { img.onload = img.onerror = r; })));
+  Promise.all(wait).then(() => {
+    setTimeout(() => {
+      try {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      } catch {
+        status('popupBlocked', {}, true);
+      }
+      setTimeout(() => iframe.remove(), 60000);
+    }, 150);
+  });
+}
 
 /* ---------- temel yardımcılar ---------- */
 
@@ -930,15 +968,23 @@ function init() {
         cutMarks: state.cutMarks,
       });
       const blob = new Blob([bytes], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = (state.items[0]?.name || 'baski')
+      const filename = (state.items[0]?.name || 'baski')
         .replace(/\.[^.]+$/, '')
         .replace(/[^\w\-ğüşıöçĞÜŞİÖÇ ]/g, '_') + t('fileSuffix') + '.pdf';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-      status('downloaded');
+      if (inTauri) {
+        // Masaüstü uygulamasında yerel "Farklı Kaydet" penceresi aç
+        const b64 = await blobToBase64(blob);
+        const saved = await invoke('save_pdf', { base64Data: b64, defaultName: filename });
+        status(saved ? 'downloaded' : '');
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        status('downloaded');
+      }
     } catch (e) {
       status('pdfError', { msg: e.message }, true);
     }
@@ -953,14 +999,7 @@ function init() {
       grid: state.grid,
       cutMarks: state.cutMarks,
     });
-    const w = window.open('', '_blank');
-    if (!w) return status('popupBlocked', {}, true);
-    w.document.open();
-    w.document.write(html);
-    w.document.close();
-    const wait = Array.from(w.document.images).map((i) =>
-      i.complete ? Promise.resolve() : new Promise((r) => { i.onload = i.onerror = r; }));
-    Promise.all(wait).then(() => { w.focus(); w.print(); });
+    printHtmlDocument(html);
   });
 
   onLangChange(() => {

@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="" src="https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black&style=flat-square">
   <img alt="" src="https://img.shields.io/badge/no%20install%20needed-c9a24a?style=flat-square">
-  <img alt="" src="https://img.shields.io/badge/single%20file-HTML-2b2620?style=flat-square">
+  <img alt="" src="https://img.shields.io/badge/single%20file-EXE%20%2B%20HTML-2b2620?style=flat-square">
 </p>
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
@@ -31,9 +31,13 @@ A small tool that places PDF, JPG and PNG files anywhere on a sheet of paper, th
 
 ## Install
 
-> **No install needed.** Download `Baski-Duzenleyici.html` and double-click it; it opens in your browser and works offline. No Node.js, no internet. `start.bat` opens the same file.
+> **No install needed.** On Windows, download [`Baski-Duzenleyici.exe`](Baski-Duzenleyici.exe) and double-click it; it opens in its own window. If the WebView2 runtime is missing, it is downloaded and installed automatically in the background on first launch — you don't need to do anything else. No Node.js required.
 
-Single downloadable file: [`Baski-Duzenleyici.html`](Baski-Duzenleyici.html) (about 2 MB).
+Because the exe is unsigned, Windows SmartScreen may say "Windows protected your PC"; choose **More info → Run anyway**.
+
+The single-file browser version is still available: [`Baski-Duzenleyici.html`](Baski-Duzenleyici.html) — double-click and it works offline. `start.bat` launches the exe if present, otherwise the HTML file.
+
+Single downloadable file: [`Baski-Duzenleyici.exe`](Baski-Duzenleyici.exe) (about 3.5 MB) · alternative: [`Baski-Duzenleyici.html`](Baski-Duzenleyici.html) (about 2 MB).
 
 ## Usage
 
@@ -65,9 +69,11 @@ npm.cmd test            # core / PDF generation tests
 npm.cmd run test:e2e    # browser test (with dev server running)
 npm.cmd run build       # produces single-file Baski-Duzenleyici.html
 npm.cmd run test:single # tests the built single file over file://
+npm.cmd run build:exe   # builds the Windows exe (needs Rust + Visual Studio C++ Build Tools)
+npm.cmd run test:exe    # end-to-end tests the built exe (load, save, print)
 ```
 
-Source lives in `src/`; the single file is built with `vite-plugin-singlefile` (the `pdfjs` worker is embedded as a blob).
+Source lives in `src/`; the single file is built with `vite-plugin-singlefile` (the `pdfjs` worker is embedded as a blob). The desktop shell lives in `src-tauri/` and uses Tauri 2: the UI is the same HTML, **Download PDF** opens the native "Save as" dialog and **Print** opens the WebView2 print preview. If WebView2 is missing, the app downloads and silently installs the official bootstrapper on first launch.
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
 

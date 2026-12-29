@@ -11,7 +11,7 @@
 <p align="center">
   <img alt="" src="https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black&style=flat-square">
   <img alt="" src="https://img.shields.io/badge/kurulum-gerekmez-c9a24a?style=flat-square">
-  <img alt="" src="https://img.shields.io/badge/tek%20dosya-HTML-2b2620?style=flat-square">
+  <img alt="" src="https://img.shields.io/badge/tek%20dosya-EXE%20%2B%20HTML-2b2620?style=flat-square">
 </p>
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
@@ -31,9 +31,13 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 
 ## Kurulum
 
-> **Kurulum gerekmez.** `Baski-Duzenleyici.html` dosyasını indirip çift tıkla; tarayıcıda açılır ve çevrimdışı çalışır. Node.js ya da internet gerekmez. `start.bat` da aynı dosyayı açar.
+> **Kurulum gerekmez.** Windows'ta [`Baski-Duzenleyici.exe`](Baski-Duzenleyici.exe) dosyasını indirip çift tıkla; kendi penceresinde açılır. WebView2 çalışma zamanı yoksa ilk açılışta arka planda otomatik indirilip kurulur, başka bir şey yapman gerekmez. Node.js gerekmez.
 
-İndirilecek tek dosya: [`Baski-Duzenleyici.html`](Baski-Duzenleyici.html) (yaklaşık 2 MB).
+İmzasız bir exe olduğu için Windows SmartScreen "Windows kişisel bilgisayarınızı korudu" derse **Daha fazla bilgi → Yine de çalıştır** de.
+
+Tarayıcıda çalışan tek dosya sürümü de duruyor: [`Baski-Duzenleyici.html`](Baski-Duzenleyici.html) — çift tıkla, çevrimdışı açılır. `start.bat` önce exe'yi, yoksa HTML dosyasını açar.
+
+İndirilecek tek dosya: [`Baski-Duzenleyici.exe`](Baski-Duzenleyici.exe) (yaklaşık 3,5 MB) · alternatif: [`Baski-Duzenleyici.html`](Baski-Duzenleyici.html) (yaklaşık 2 MB).
 
 ## Kullanım
 
@@ -65,9 +69,11 @@ npm.cmd test           # çekirdek/PDF üretim testleri
 npm.cmd run test:e2e   # tarayıcı testi (dev sunucusu açıkken)
 npm.cmd run build      # tek dosyalık Baski-Duzenleyici.html üretir
 npm.cmd run test:single # üretilen tek dosyayı file:// üzerinde test eder
+npm.cmd run build:exe  # Windows exe'sini üretir (Rust + Visual Studio C++ Build Tools gerekir)
+npm.cmd run test:exe   # derlenmiş exe'yi uçtan uca test eder (yükleme, kaydetme, yazdırma)
 ```
 
-Kaynak kod `src/` altındadır; tek dosya `vite-plugin-singlefile` ile oluşturulur (`pdfjs` worker'ı blob olarak gömülüdür).
+Kaynak kod `src/` altındadır; tek dosya `vite-plugin-singlefile` ile oluşturulur (`pdfjs` worker'ı blob olarak gömülüdür). Masaüstü kabuğu `src-tauri/` altında Tauri 2 ile yazılmıştır: arayüz aynı HTML'dir, **PDF indir** yerel "Farklı Kaydet" penceresini açar, **Yazdır** WebView2 yazdırma önizlemesini açar. WebView2 eksikse uygulama ilk açılışta resmi bootstrapper'ı indirip sessizce kurar.
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
 

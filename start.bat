@@ -1,5 +1,9 @@
 @echo off
 cd /d "%~dp0"
+if exist "Baski-Duzenleyici.exe" (
+  start "" "Baski-Duzenleyici.exe"
+  exit /b
+)
 if exist "Baski-Duzenleyici.html" (
   start "" "Baski-Duzenleyici.html"
   exit /b
