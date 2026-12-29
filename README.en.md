@@ -23,6 +23,7 @@ A small tool that places PDF, JPG and PNG files anywhere on a sheet of paper, th
 
 - Places a file on the page with **millimetre precision** — drag it, read the rulers, or type the coordinates.
 - **Snapping to page edges and other items**, 0.5 mm nudging with arrow keys, undo/redo.
+- **Crops** unwanted edges of a photo or document right in the preview; cropping is undoable and keeps the print scale.
 - **Tiles copies** of a label across the page as many times as you want; overflow flows to following pages. Optional **cut lines**.
 - Shows a **true paper preview** before printing, so you don't waste sheets.
 - Exports a **PDF** or prints **without saving** anything.
@@ -42,7 +43,7 @@ Single downloadable file: [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/
 
 1. Drag & drop files, or use **Choose file**.
 2. Pick a paper size (A4 by default) or enter a custom size in mm.
-3. Drag the item on the preview; set scale, rotation, copies and grid.
+3. Drag the item on the preview; set scale, rotation, crop, copies and grid.
 4. Hit **Download PDF** or **Print (without saving)**.
 
 ## Features
@@ -54,6 +55,7 @@ Single downloadable file: [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/
 | **Placement** | Drag & drop, mm coordinates, rulers, edge/item snapping, grid, arrow keys |
 | **Scale** | Per item: percent, fit width, fit height, manual mm |
 | **Rotation** | 0° · 90° · 180° · 270° (kept when DPI changes) |
+| **Crop** | Handles in the preview; undoable, resettable, keeps print scale |
 | **Tiling** | Copy count with tiling, automatic page overflow, cut lines, duplicate selected |
 | **Editing** | Undo / redo (Ctrl+Z / Ctrl+Y), delete selected (Delete) |
 | **Multiple files** | One page per file, or all on a single page |

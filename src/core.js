@@ -38,12 +38,33 @@ export function defaultScale() {
   return { mode: 'percent', percent: 100, manualW: 80, manualH: 100 };
 }
 
-/** Döndürme uygulanmış doğal boyut (mm). natW/natH döndürmeden önceki ölçüdür. */
+export const FULL_CROP = { x: 0, y: 0, w: 1, h: 1 };
+
+/** Kırpma dikdörtgenini görselin orijinal boyutuna göre 0..1 aralığına sıkıştırır. */
+export function normalizeCrop(crop) {
+  if (!crop) return { ...FULL_CROP };
+  const n = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  const x = Math.min(Math.max(0, n(crop.x, 0)), 1);
+  const y = Math.min(Math.max(0, n(crop.y, 0)), 1);
+  const w = Math.min(Math.max(0.001, n(crop.w, 1)), 1 - x);
+  const h = Math.min(Math.max(0.001, n(crop.h, 1)), 1 - y);
+  return { x, y, w, h };
+}
+
+export function isFullCrop(crop) {
+  const c = normalizeCrop(crop);
+  return c.x < 1e-6 && c.y < 1e-6 && c.w > 1 - 1e-6 && c.h > 1 - 1e-6;
+}
+
+/** Döndürme ve kırpma uygulanmış doğal boyut (mm). natW/natH döndürmeden önceki tam görsel ölçüsüdür. */
 export function naturalSize(item) {
+  const c = normalizeCrop(item.crop);
+  const cropW = (Number(item.natW) || 0.1) * c.w;
+  const cropH = (Number(item.natH) || 0.1) * c.h;
   const rot = normRotation(item.rotation);
   return rot === 90 || rot === 270
-    ? { w: Number(item.natH) || 0.1, h: Number(item.natW) || 0.1 }
-    : { w: Number(item.natW) || 0.1, h: Number(item.natH) || 0.1 };
+    ? { w: cropH, h: cropW }
+    : { w: cropW, h: cropH };
 }
 
 /** Öğenin kendi ölçek ayarlarına göre mm cinsinden boyutu. */
@@ -202,13 +223,15 @@ function printItemHtml(p, cutMarks) {
   const rot = normRotation(p.item.rotation);
   const src = p.item.baseDataUrl || p.item.dataUrl;
   const swap = rot === 90 || rot === 270;
-  const uw = swap ? p.h : p.w;
-  const uh = swap ? p.w : p.h;
-  const imgStyle = rot
-    ? `left:50%;top:50%;width:${uw}mm;height:${uh}mm;transform:translate(-50%,-50%) rotate(${rot}deg)`
-    : 'left:0;top:0;width:100%;height:100%';
+  const preW = swap ? p.h : p.w;
+  const preH = swap ? p.w : p.h;
+  const c = normalizeCrop(p.item.crop);
+  const viewStyle = `position:absolute;left:50%;top:50%;width:${preW}mm;height:${preH}mm;` +
+    `transform:translate(-50%,-50%) rotate(${rot}deg);overflow:hidden`;
+  const imgStyle = `position:absolute;display:block;max-width:none;` +
+    `width:${100 / c.w}%;height:${100 / c.h}%;left:${-c.x * 100 / c.w}%;top:${-c.y * 100 / c.h}%`;
   return `<div class="item" style="left:${p.x}mm;top:${p.y}mm;width:${p.w}mm;height:${p.h}mm">` +
-    `<img src="${src}" style="${imgStyle}" alt="">` +
+    `<div style="${viewStyle}"><img src="${src}" style="${imgStyle}" alt=""></div>` +
     (cutMarks ? '<span class="cutline"></span>' : '') +
     '</div>';
 }

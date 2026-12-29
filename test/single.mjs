@@ -50,7 +50,7 @@ const state = await page.evaluate(() => ({
   items: document.querySelectorAll('.paper .item').length,
   pageInfo: document.getElementById('pageInfo').textContent,
   tileInfo: document.getElementById('tileInfo').textContent,
-  rotated: !!document.querySelector('.paper .item img')?.style.transform.includes('rotate(90deg)'),
+  rotated: !!document.querySelector('.paper .item .crop-view')?.style.transform.includes('rotate(90deg)'),
 }));
 console.log('Tek dosya durumu:', JSON.stringify(state));
 
@@ -64,7 +64,47 @@ await page.click('#cutMarks');
 const cuts = await page.evaluate(() => document.querySelectorAll('.paper .cutline').length);
 console.log('Kesim çizgisi:', cuts);
 
-// 5) PDF indir
+// 5) Kırpma: seçili öğeyi %50 kırp, geri al / yinele / sıfırla
+async function itemBox() {
+  return page.evaluate(() => {
+    const it = document.querySelector('.paper .item');
+    const img = document.querySelector('.paper .item .crop-view img');
+    return {
+      w: Math.round(it.offsetWidth),
+      h: Math.round(it.offsetHeight),
+      imgW: img ? img.style.width : null,
+      imgLeft: img ? img.style.left : null,
+    };
+  });
+}
+async function dragCropToHalf() {
+  await page.click('#cropStart');
+  await page.waitForSelector('.paper .crop-editor .crop-sel', { timeout: 5000 });
+  const box = await (await page.$('.paper .crop-editor .crop-sel')).boundingBox();
+  await page.mouse.move(box.x + box.width - 1, box.y + box.height - 1);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await page.click('#cropApply');
+  await page.waitForSelector('.paper .crop-editor', { hidden: true, timeout: 5000 });
+  await new Promise((r) => setTimeout(r, 150));
+}
+const cropBefore = await itemBox();
+await dragCropToHalf();
+const cropAfter = await itemBox();
+console.log('Kırpma:', JSON.stringify(cropBefore), '->', JSON.stringify(cropAfter));
+await page.click('#undo');
+const cropUndo = await itemBox();
+await page.click('#redo');
+const cropRedo = await itemBox();
+await page.click('#cropReset');
+const cropReset = await itemBox();
+console.log('Kırpma geri al/yinele/sıfırla:', JSON.stringify(cropUndo), JSON.stringify(cropRedo), JSON.stringify(cropReset));
+await dragCropToHalf();
+const cropFinal = await itemBox();
+console.log('Kırpma (PDF öncesi):', JSON.stringify(cropFinal));
+
+// 6) PDF indir
 const client = await page.createCDPSession();
 await client.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
 await page.click('#download');
@@ -77,4 +117,11 @@ for (let i = 0; i < 60; i++) {
 console.log('İndirilen:', files, files.length ? fs.statSync(path.join(downloads, files[0])).size : 0, 'bayt');
 console.log('JS hataları:', errors.length ? errors : 'yok');
 await browser.close();
-if (!files.length || errors.length || state.items !== 4 || !state.rotated || afterUndo !== 1) process.exitCode = 1;
+const cropOk = cropAfter.w < cropBefore.w * 0.6 && cropAfter.h < cropBefore.h * 0.6 &&
+  cropAfter.imgW && parseFloat(cropAfter.imgW) > 190 &&
+  cropUndo.w === cropBefore.w && cropUndo.h === cropBefore.h &&
+  cropRedo.w === cropAfter.w && cropRedo.h === cropAfter.h &&
+  cropReset.w === cropBefore.w && cropReset.h === cropBefore.h &&
+  cropFinal.w === cropAfter.w && cropFinal.h === cropAfter.h;
+console.log('Kırpma testi:', cropOk ? 'tamam' : 'HATA');
+if (!files.length || errors.length || state.items !== 4 || !state.rotated || afterUndo !== 1 || !cropOk) process.exitCode = 1;

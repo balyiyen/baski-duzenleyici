@@ -1,5 +1,6 @@
 import * as pdfjsLib from 'pdfjs-dist';
 import workerCode from 'pdfjs-dist/build/pdf.worker.min.mjs?raw';
+import { normalizeCrop, isFullCrop } from './core.js';
 
 // Worker'ı blob URL olarak veriyoruz: tek dosyalık HTML (file://) dağıtımında da çalışır.
 const workerUrl = URL.createObjectURL(new Blob([workerCode], { type: 'text/javascript' }));
@@ -85,19 +86,33 @@ export async function filesToItems(files, dpi = 300) {
   return items;
 }
 
+function cropPixels(img, crop) {
+  const c = normalizeCrop(crop);
+  const W = img.naturalWidth;
+  const H = img.naturalHeight;
+  const sx = Math.min(Math.max(0, Math.round(c.x * W)), Math.max(0, W - 1));
+  const sy = Math.min(Math.max(0, Math.round(c.y * H)), Math.max(0, H - 1));
+  const sw = Math.max(1, Math.min(W - sx, Math.round(c.w * W)));
+  const sh = Math.max(1, Math.min(H - sy, Math.round(c.h * H)));
+  return { c, sx, sy, sw, sh };
+}
+
 /**
- * PDF dışa aktarımı için döndürülmüş görseli üretir (pdf-lib döndürmeyi desteklemez).
- * Dönüş 0 ise orijinal veri URL'i döner. Sonuç öğe üzerinde önbelleğe alınır.
+ * PDF dışa aktarımı için kırpılmış + döndürülmüş görseli üretir
+ * (pdf-lib kırpma/döndürmeyi desteklemez). Sonuç öğe üzerinde önbelleğe alınır.
  */
 export async function outputDataUrl(item) {
   const rot = ((Math.round(Number(item.rotation) || 0) % 360) + 360) % 360;
-  if (!rot) return item.baseDataUrl;
-  if (item._out && item._out.rot === rot && item._out.src === item.baseDataUrl) return item._out.url;
+  const c = normalizeCrop(item.crop);
+  if (!rot && isFullCrop(c)) return item.baseDataUrl;
+  const key = `${rot}|${c.x.toFixed(6)}|${c.y.toFixed(6)}|${c.w.toFixed(6)}|${c.h.toFixed(6)}`;
+  if (item._out && item._out.key === key && item._out.src === item.baseDataUrl) return item._out.url;
   const img = await loadImg(item.baseDataUrl);
+  const { sx, sy, sw, sh } = cropPixels(img, c);
   const swap = rot === 90 || rot === 270;
   const canvas = document.createElement('canvas');
-  canvas.width = swap ? img.naturalHeight : img.naturalWidth;
-  canvas.height = swap ? img.naturalWidth : img.naturalHeight;
+  canvas.width = swap ? sh : sw;
+  canvas.height = swap ? sw : sh;
   const ctx = canvas.getContext('2d');
   if (/^data:image\/jpe?g/.test(item.baseDataUrl)) {
     ctx.fillStyle = '#ffffff';
@@ -105,18 +120,19 @@ export async function outputDataUrl(item) {
   }
   ctx.translate(canvas.width / 2, canvas.height / 2);
   ctx.rotate(rot * Math.PI / 180);
-  ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+  ctx.drawImage(img, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh);
   const url = canvas.toDataURL('image/png');
-  item._out = { rot, src: item.baseDataUrl, url };
+  item._out = { key, src: item.baseDataUrl, url };
   return url;
 }
 
 export async function thumbnail(item, maxPx = 90) {
   const img = await loadImg(item.baseDataUrl || item.dataUrl);
-  const k = Math.min(maxPx / img.naturalWidth, maxPx / img.naturalHeight, 1);
+  const { sx, sy, sw, sh } = cropPixels(img, item.crop);
+  const k = Math.min(maxPx / sw, maxPx / sh, 1);
   const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(img.naturalWidth * k));
-  c.height = Math.max(1, Math.round(img.naturalHeight * k));
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  c.width = Math.max(1, Math.round(sw * k));
+  c.height = Math.max(1, Math.round(sh * k));
+  c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
   return c.toDataURL('image/png');
 }

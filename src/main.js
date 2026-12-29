@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import {
   PAPER_PRESETS, computeSize, applyGrid, clampItem, defaultScale,
   layoutPages, tilePlacements, buildPdf, printHtml, normRotation, naturalSize,
+  normalizeCrop, isFullCrop, FULL_CROP,
 } from './core.js';
 import { filesToItems, outputDataUrl, thumbnail } from './importer.js';
 import { getLang, t, initLang, onLangChange } from './i18n.js';
@@ -29,6 +30,7 @@ const state = {
 };
 
 let nextUid = 1;
+let cropState = null;
 const newId = () => `u${nextUid++}`;
 const round1 = (v) => Math.round(v * 10) / 10;
 const inTauri = typeof window !== 'undefined' && !!window.__TAURI_INTERNALS__;
@@ -113,8 +115,10 @@ function status(key, vars = {}, err = false) {
 const history = { undo: [], redo: [] };
 let lastRecord = { key: null, t: 0 };
 
+const cloneCrop = (it) => ({ ...it, scale: { ...(it.scale || defaultScale()) }, crop: it.crop ? { ...it.crop } : null });
+
 function snapshotItems() {
-  return state.items.map((it) => ({ ...it, scale: { ...(it.scale || defaultScale()) } }));
+  return state.items.map(cloneCrop);
 }
 
 function updateHistoryButtons() {
@@ -133,7 +137,7 @@ function recordHistory(key = '') {
 }
 
 function restoreItems(snap) {
-  state.items = snap.map((it) => ({ ...it, scale: { ...(it.scale || defaultScale()) } }));
+  state.items = snap.map(cloneCrop);
   if (!state.items.some((i) => i.id === state.selectedId)) state.selectedId = state.items[0]?.id || null;
   recalc();
   revealSelected();
@@ -141,7 +145,7 @@ function restoreItems(snap) {
 }
 
 function undo() {
-  if (!history.undo.length) return;
+  if (cropState || !history.undo.length) return;
   history.redo.push(snapshotItems());
   restoreItems(history.undo.pop());
   lastRecord = { key: null, t: 0 };
@@ -149,7 +153,7 @@ function undo() {
 }
 
 function redo() {
-  if (!history.redo.length) return;
+  if (cropState || !history.redo.length) return;
   history.undo.push(snapshotItems());
   restoreItems(history.redo.pop());
   lastRecord = { key: null, t: 0 };
@@ -197,11 +201,21 @@ function updateTileInfo() {
   });
 }
 
+function syncCropControls() {
+  const it = selected();
+  const active = !!cropState;
+  $('cropActions').hidden = active;
+  $('cropEditActions').hidden = !active;
+  $('cropStart').disabled = !it || active;
+  $('cropReset').disabled = !it || active || !it.crop;
+}
+
 function syncControls() {
   syncPos();
   syncScaleControls();
   syncRotateButtons();
   updateTileInfo();
+  syncCropControls();
 }
 
 function revealItem(id) {
@@ -220,6 +234,7 @@ function revealSelected() {
 }
 
 function goToPage(idx) {
+  if (cropState) cropState = null;
   const pg = pages();
   if (!pg.length) return;
   state.viewIndex = Math.min(Math.max(0, idx), pg.length - 1);
@@ -261,6 +276,7 @@ function renderFileList() {
       removeItem(it.id);
     });
     row.addEventListener('click', () => {
+      if (cropState) cropState = null;
       state.selectedId = it.id;
       revealSelected();
       renderPaper();
@@ -284,6 +300,7 @@ async function makeThumbs() {
 
 function removeItem(id) {
   recordHistory('remove');
+  if (cropState) cropState = null;
   state.items = state.items.filter((x) => x.id !== id);
   if (state.selectedId === id) state.selectedId = state.items[0]?.id || null;
   const pg = pages();
@@ -364,22 +381,206 @@ function drawRulers() {
 }
 
 function itemImg(item, pl) {
+  const rot = normRotation(item.rotation);
+  const swap = rot === 90 || rot === 270;
+  const z = state.zoom;
+  const preW = (swap ? pl.h : pl.w) * z;
+  const preH = (swap ? pl.w : pl.h) * z;
+  const c = normalizeCrop(item.crop);
+  const wrap = document.createElement('div');
+  wrap.className = 'crop-view';
+  wrap.style.cssText = rot
+    ? `position:absolute;left:50%;top:50%;width:${preW}px;height:${preH}px;` +
+      `transform:translate(-50%,-50%) rotate(${rot}deg);overflow:hidden;pointer-events:none;`
+    : 'position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;pointer-events:none;';
   const img = document.createElement('img');
   img.src = item.baseDataUrl || item.dataUrl;
   img.alt = item.name || '';
   img.draggable = false;
-  const rot = normRotation(item.rotation);
-  const z = state.zoom;
-  if (rot) {
-    const swap = rot === 90 || rot === 270;
-    const uw = (swap ? pl.h : pl.w) * z;
-    const uh = (swap ? pl.w : pl.h) * z;
-    img.style.cssText = `position:absolute;left:50%;top:50%;width:${uw}px;height:${uh}px;max-width:none;` +
-      `transform:translate(-50%,-50%) rotate(${rot}deg);pointer-events:none;user-select:none;display:block;`;
-  } else {
-    img.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none;user-select:none;';
+  img.style.cssText = `position:absolute;display:block;max-width:none;pointer-events:none;user-select:none;` +
+    `width:${100 / c.w}%;height:${100 / c.h}%;left:${-c.x * 100 / c.w}%;top:${-c.y * 100 / c.h}%;`;
+  wrap.appendChild(img);
+  return wrap;
+}
+
+/* ---------- kırpma ---------- */
+
+function paintCropSelection(editor) {
+  if (!editor || !cropState) return;
+  const s = cropState.sel;
+  for (const el of [editor.querySelector('.crop-shade'), editor.querySelector('.crop-sel')]) {
+    if (!el) continue;
+    el.style.left = s.x * 100 + '%';
+    el.style.top = s.y * 100 + '%';
+    el.style.width = s.w * 100 + '%';
+    el.style.height = s.h * 100 + '%';
   }
-  return img;
+}
+
+function startCropDrag(e, mode, editor, selEl) {
+  if (e.button !== undefined && e.button !== 0) return;
+  if (!cropState) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const rect = editor.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const toPt = (ev) => ({
+    x: Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width)),
+    y: Math.min(1, Math.max(0, (ev.clientY - rect.top) / rect.height)),
+  });
+  const start = toPt(e);
+  const orig = { ...cropState.sel };
+  const MIN = 0.02;
+  const onMove = (ev) => {
+    if (!cropState) return;
+    const p = toPt(ev);
+    const dx = p.x - start.x;
+    const dy = p.y - start.y;
+    let x0 = orig.x, y0 = orig.y, x1 = orig.x + orig.w, y1 = orig.y + orig.h;
+    if (mode === 'move') {
+      x0 = Math.min(Math.max(0, orig.x + dx), 1 - orig.w);
+      y0 = Math.min(Math.max(0, orig.y + dy), 1 - orig.h);
+      x1 = x0 + orig.w;
+      y1 = y0 + orig.h;
+    } else {
+      if (mode.includes('w')) x0 = Math.min(Math.max(0, orig.x + dx), x1 - MIN);
+      if (mode.includes('e')) x1 = Math.max(Math.min(1, orig.x + orig.w + dx), x0 + MIN);
+      if (mode.includes('n')) y0 = Math.min(Math.max(0, orig.y + dy), y1 - MIN);
+      if (mode.includes('s')) y1 = Math.max(Math.min(1, orig.y + orig.h + dy), y0 + MIN);
+    }
+    cropState.sel = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+    paintCropSelection(editor);
+  };
+  const onUp = (ev) => {
+    selEl.removeEventListener('pointermove', onMove);
+    selEl.removeEventListener('pointerup', onUp);
+    selEl.removeEventListener('pointercancel', onUp);
+    try { selEl.releasePointerCapture(ev.pointerId); } catch { /* yoksay */ }
+  };
+  try { selEl.setPointerCapture(e.pointerId); } catch { /* yoksay */ }
+  selEl.addEventListener('pointermove', onMove);
+  selEl.addEventListener('pointerup', onUp);
+  selEl.addEventListener('pointercancel', onUp);
+}
+
+function buildCropEditor(pl) {
+  const item = state.items.find((i) => i.id === cropState.itemId);
+  if (!item) return null;
+  const z = state.zoom;
+  const rot = normRotation(item.rotation);
+  const swap = rot === 90 || rot === 270;
+  const c = normalizeCrop(item.crop);
+  const preW = swap ? pl.h : pl.w;
+  const preH = swap ? pl.w : pl.h;
+  const fullW = preW / c.w;
+  const fullH = preH / c.h;
+  const cx = pl.x + pl.w / 2;
+  const cy = pl.y + pl.h / 2;
+  const editor = document.createElement('div');
+  editor.className = 'crop-editor';
+  editor.style.left = (cx - fullW / 2) * z + 'px';
+  editor.style.top = (cy - fullH / 2) * z + 'px';
+  editor.style.width = fullW * z + 'px';
+  editor.style.height = fullH * z + 'px';
+
+  const clip = document.createElement('div');
+  clip.className = 'crop-clip';
+  const img = document.createElement('img');
+  img.src = item.baseDataUrl || item.dataUrl;
+  img.alt = '';
+  img.draggable = false;
+  clip.appendChild(img);
+  const shade = document.createElement('div');
+  shade.className = 'crop-shade';
+  clip.appendChild(shade);
+
+  const selEl = document.createElement('div');
+  selEl.className = 'crop-sel';
+  for (const h of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
+    const handle = document.createElement('div');
+    handle.className = 'crop-handle';
+    handle.dataset.h = h;
+    handle.addEventListener('pointerdown', (e) => startCropDrag(e, h, editor, selEl));
+    selEl.appendChild(handle);
+  }
+  selEl.addEventListener('pointerdown', (e) => startCropDrag(e, 'move', editor, selEl));
+  editor.append(clip, selEl);
+  paintCropSelection(editor);
+  return editor;
+}
+
+function changeCrop(item, newCrop) {
+  const old = normalizeCrop(item.crop);
+  const next = normalizeCrop(newCrop);
+  const p = paper();
+  const oldSize = computeSize(item, p);
+  const rot = normRotation(item.rotation);
+  const swap = rot === 90 || rot === 270;
+  const rw = next.w / old.w;
+  const rh = next.h / old.h;
+  const ratioW = swap ? rh : rw;
+  const ratioH = swap ? rw : rh;
+  const newW = oldSize.w * ratioW;
+  const newH = oldSize.h * ratioH;
+  item.crop = isFullCrop(next) ? null : { ...next };
+  const sc = item.scale || (item.scale = defaultScale());
+  if (sc.mode === 'manual') {
+    sc.manualW = Math.max(0.1, round1(newW));
+    sc.manualH = Math.max(0.1, round1(newH));
+  } else if (sc.mode === 'fitWidth' || sc.mode === 'fitHeight') {
+    sc.mode = 'manual';
+    sc.manualW = Math.max(0.1, round1(newW));
+    sc.manualH = Math.max(0.1, round1(newH));
+  }
+  item._out = null;
+  item.thumb = null;
+  recalc();
+  clampItem(item, p);
+}
+
+function startCrop() {
+  const it = selected();
+  if (!it) return status('selectOne', {}, true);
+  cropState = { itemId: it.id, sel: { ...normalizeCrop(it.crop) } };
+  revealSelected();
+  renderPaper();
+  renderFileList();
+  syncControls();
+  updateHistoryButtons();
+}
+
+function cancelCrop() {
+  if (!cropState) return;
+  cropState = null;
+  renderPaper();
+  syncControls();
+}
+
+function applyCrop() {
+  if (!cropState) return;
+  const item = state.items.find((i) => i.id === cropState.itemId);
+  if (!item) { cancelCrop(); return; }
+  const sel = normalizeCrop(cropState.sel);
+  const old = normalizeCrop(item.crop);
+  const same = Math.abs(sel.x - old.x) < 1e-4 && Math.abs(sel.y - old.y) < 1e-4 &&
+    Math.abs(sel.w - old.w) < 1e-4 && Math.abs(sel.h - old.h) < 1e-4;
+  if (same) return cancelCrop();
+  recordHistory('crop');
+  changeCrop(item, sel);
+  cropState = null;
+  renderAll();
+  makeThumbs();
+  status('cropped');
+}
+
+function resetCrop() {
+  const item = selected();
+  if (!item || !item.crop) return;
+  recordHistory('cropReset');
+  changeCrop(item, FULL_CROP);
+  renderAll();
+  makeThumbs();
+  status('cropResetDone');
 }
 
 function applyPlacementStyle(node, pl) {
@@ -411,7 +612,16 @@ function renderPaper() {
   const pg = pages();
   if (state.viewIndex >= pg.length) state.viewIndex = Math.max(0, pg.length - 1);
   const placements = pg[state.viewIndex] || [];
+  let cropPlaced = false;
   for (const pl of placements) {
+    if (cropState && pl.item.id === cropState.itemId && !cropPlaced) {
+      const editor = buildCropEditor(pl);
+      if (editor) {
+        el.appendChild(editor);
+        cropPlaced = true;
+        continue;
+      }
+    }
     const d = document.createElement('div');
     d.className = 'item' + (pl.item.id === state.selectedId ? ' sel' : '');
     d.dataset.id = pl.item.id;
@@ -444,8 +654,8 @@ function updatePageInfo() {
   } else {
     $('pageInfo').textContent = t('pageInfoEmpty');
   }
-  $('prevPage').disabled = state.viewIndex <= 0;
-  $('nextPage').disabled = state.viewIndex >= total - 1;
+  $('prevPage').disabled = !!cropState || state.viewIndex <= 0;
+  $('nextPage').disabled = !!cropState || state.viewIndex >= total - 1;
 }
 
 function renderAll() {
@@ -515,6 +725,7 @@ function updateItemNodes(item) {
 }
 
 function startDrag(e, item, el) {
+  if (cropState) return;
   if (e.button !== undefined && e.button !== 0) return;
   e.preventDefault();
   state.selectedId = item.id;
@@ -571,6 +782,7 @@ async function addFiles(fileList) {
   if (!supported.length) {
     return status(files.length ? 'unsupported' : 'addFileFirst', {}, true);
   }
+  cropState = null;
   status('reading');
   try {
     const newItems = await filesToItems(supported, state.dpi);
@@ -595,6 +807,7 @@ async function addFiles(fileList) {
 
 async function reloadItems() {
   if (!state.items.length) return;
+  cropState = null;
   status('resolving');
   const prev = state.items.map((it) => ({ ...it, scale: { ...it.scale } }));
   try {
@@ -618,6 +831,7 @@ async function reloadItems() {
         rotation: old.rotation,
         copies: old.copies,
         scale: { ...old.scale },
+        crop: old.crop ? { ...old.crop } : null,
         thumb: old.thumb,
         _out: null,
       });
@@ -653,6 +867,7 @@ function renderPaperOptions() {
 }
 
 function onPaperChanged() {
+  cropState = null;
   recalc();
   if (state.mode === 'combine' && state.items.length) {
     applyGrid(state.items, state.grid);
@@ -705,6 +920,7 @@ function init() {
   });
 
   document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', () => {
+    cropState = null;
     recordHistory('mode');
     state.mode = r.value;
     $('gridSection').hidden = state.mode !== 'combine';
@@ -861,6 +1077,7 @@ function init() {
   $('duplicate').addEventListener('click', () => {
     const ref = selected();
     if (!ref) return status('selectOne', {}, true);
+    cropState = null;
     recordHistory('duplicate');
     const p = paper();
     const copy = {
@@ -868,6 +1085,7 @@ function init() {
       id: newId(),
       name: t('copyName', { name: ref.name }),
       scale: { ...ref.scale },
+      crop: ref.crop ? { ...ref.crop } : null,
       x: ref.x + 5,
       y: ref.y + 5,
       copies: 1,
@@ -883,6 +1101,7 @@ function init() {
   $('applyAll').addEventListener('click', () => {
     const ref = selected();
     if (!ref) return status('selectOne', {}, true);
+    cropState = null;
     recordHistory('applyAll');
     for (const it of state.items) {
       it.scale = { ...ref.scale };
@@ -894,6 +1113,11 @@ function init() {
     renderAll();
     status('appliedAll');
   });
+
+  $('cropStart').addEventListener('click', startCrop);
+  $('cropReset').addEventListener('click', resetCrop);
+  $('cropApply').addEventListener('click', applyCrop);
+  $('cropCancel').addEventListener('click', cancelCrop);
 
   $('prevPage').addEventListener('click', () => goToPage(state.viewIndex - 1));
   $('nextPage').addEventListener('click', () => goToPage(state.viewIndex + 1));
@@ -907,6 +1131,15 @@ function init() {
   document.addEventListener('keydown', (e) => {
     const tag = (e.target.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'select' || tag === 'textarea' || e.target.isContentEditable;
+    if (cropState) {
+      if (e.key === 'Escape') { e.preventDefault(); cancelCrop(); return; }
+      if (e.key === 'Enter') { e.preventDefault(); applyCrop(); return; }
+      if (['Delete', 'Backspace', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key) ||
+        ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase()))) {
+        e.preventDefault();
+      }
+      return;
+    }
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       const k = e.key.toLowerCase();
       if (k === 'z') {

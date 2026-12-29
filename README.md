@@ -23,6 +23,7 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 
 - Dosyayı sayfaya **milimetre hassasiyetiyle** yerleştirir; fareyle sürükleyebilir, cetvelden bakabilir veya koordinat yazabilirsin.
 - **Kenarlara ve diğer öğelere yapışma**, ok tuşlarıyla 0,5 mm ince kaydırma, geri al/yinele.
+- Fotoğrafın veya belgenin istemediğin kenarlarını önizlemede **kırparsın**; kırpma geri alınabilir ve baskı ölçeği korunur.
 - Bir etiketi istediğin kadar **çoğaltıp sayfaya dizer** (döşeme); sığmayanlar sonraki sayfalara taşar. İstersen **kesim çizgileri** eklenir.
 - Baskı öncesi **gerçek kağıt önizlemesi** gösterir; boşa kağıt harcamazsın.
 - Sonucu **PDF olarak indirir** veya **kaydetmeden yazıcıya** gönderir.
@@ -42,7 +43,7 @@ Tarayıcıda çalışan tek dosya sürümü de duruyor: [`Baski-Duzenleyici.html
 
 1. Dosyaları sürükle-bırak veya **Dosya seç** ile ekle.
 2. Kağıt boyutunu seç (A4 varsayılan) ya da özel mm gir.
-3. Önizlemede dosyayı taşı; ölçek, döndürme, kopya sayısı ve ızgarayı ayarla.
+3. Önizlemede dosyayı taşı; ölçek, döndürme, kırpma, kopya sayısı ve ızgarayı ayarla.
 4. **PDF indir** veya **Yazdır (kaydetmeden)**.
 
 ## Özellikler
@@ -54,6 +55,7 @@ Tarayıcıda çalışan tek dosya sürümü de duruyor: [`Baski-Duzenleyici.html
 | **Yerleştirme** | Sürükle-bırak, mm koordinat, cetvel, kenar/öğe yapışma, ızgara, ok tuşları |
 | **Ölçek** | Öğe başına: yüzde, genişliğe sığdır, yüksekliğe sığdır, elle mm |
 | **Döndürme** | 0° · 90° · 180° · 270° (DPI değişince korunur) |
+| **Kırpma** | Önizlemede tutamaçlı çerçeve; geri alınabilir, sıfırlanabilir, baskı ölçeği korunur |
 | **Çoğaltma** | Kopya sayısı ile döşeme, otomatik sayfalama, kesim çizgileri, seçileni kopyala |
 | **Düzenleme** | Geri al / yinele (Ctrl+Z / Ctrl+Y), seçili öğeyi sil (Delete) |
 | **Çoklu dosya** | Her dosya ayrı sayfa veya hepsi tek sayfada |
