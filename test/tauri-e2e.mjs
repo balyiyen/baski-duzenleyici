@@ -129,6 +129,22 @@ try {
   console.log('Güncelleme denetimi:', JSON.stringify(upd.ok ? { current: upd.info.current, latest: upd.info.latest, hasUpdate: upd.info.hasUpdate } : { hata: upd.err }));
   if (upd.ok && upd.info.current !== pkg.version) throw new Error('check_update sürümü yanlış döndürdü');
 
+  // 1d) Güncelle butonuna tıklama: denetim biter, buton eski hâline döner
+  await page.click('#updateBtn');
+  const updClick = await waitFor(async () => {
+    const s = await page.evaluate(() => ({
+      status: document.getElementById('status').textContent,
+      btn: document.getElementById('updateBtn').textContent,
+      disabled: document.getElementById('updateBtn').disabled,
+    }));
+    if (s.disabled) return null;
+    const done = s.status.includes('En son sürümü') || s.status.includes('denetlenemedi') || s.status.includes('başarısız') || s.status.includes('indirilecek exe');
+    return done ? s : null;
+  }, 20000, 200);
+  console.log('Güncelle tıklaması:', JSON.stringify(updClick));
+  if (upd.ok && !updClick.status.includes('En son sürümü kullanıyorsun')) throw new Error('Güncelle butonu güncel mesajını göstermedi');
+  if (updClick.btn !== '🔄 Güncelle') throw new Error('Güncelle butonu eski hâline dönmedi');
+
   // 2) PDF indir → yerel "Farklı Kaydet" penceresi (UI Automation ile doldurulur)
   const target = path.join(downloads, 'tauri_cikti.pdf');
   if (fs.existsSync(target)) fs.unlinkSync(target);
