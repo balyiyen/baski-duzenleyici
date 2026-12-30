@@ -1,12 +1,23 @@
+#[cfg(desktop)]
 use base64::Engine;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
-use std::path::{Path, PathBuf};
-use std::time::Duration;
 
+#[cfg(desktop)]
+use sha2::{Digest, Sha256};
+#[cfg(desktop)]
+use std::path::{Path, PathBuf};
+#[cfg(desktop)]
+use std::time::Duration;
+#[cfg(target_os = "android")]
+use tauri::Manager;
+
+#[cfg(desktop)]
 const UPDATE_API: &str = "https://api.github.com/repos/balyiyen/baski-duzenleyici/releases/latest";
+#[cfg(desktop)]
 const RELEASE_PAGE: &str = "https://github.com/balyiyen/baski-duzenleyici/releases/latest";
+#[cfg(desktop)]
 const ASSET_PREFIX: &str = "https://github.com/balyiyen/baski-duzenleyici/releases/download/";
+#[cfg(desktop)]
 const EXE_ASSET: &str = "Baski-Duzenleyici.exe";
 
 /// Konsol penceresi açmadan komut çalıştırır (Windows).
@@ -53,24 +64,49 @@ if (Test-Path $out) { Start-Process $out -ArgumentList '/silent','/install' -Wai
         .status();
 }
 
-/// PDF baytlarını base64 olarak alır, kullanıcıya yerel "Farklı Kaydet"
-/// penceresi gösterir ve seçilen yola yazar. İptal edilirse `None` döner.
-#[tauri::command]
-fn save_pdf(base64_data: String, default_name: String) -> Result<Option<String>, String> {
+/* ---------- Android köprüsü (Kotlin eklentisi) ---------- */
+
+#[cfg(target_os = "android")]
+struct AndroidBridge<R: tauri::Runtime>(tauri::plugin::PluginHandle<R>);
+
+fn native_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("baski-native")
+        .setup(|app, api| {
+            #[cfg(target_os = "android")]
+            {
+                let handle = api.register_android_plugin(
+                    "com.balyiyen.baskiduzenleyici",
+                    "NativePlugin",
+                )?;
+                app.manage(AndroidBridge(handle));
+            }
+            #[cfg(not(target_os = "android"))]
+            let _ = (app, api);
+            Ok(())
+        })
+        .build()
+}
+
+/* ---------- PDF kaydetme ---------- */
+
+fn sanitized_pdf_name(default_name: &str) -> String {
     let clean: String = default_name
         .chars()
         .map(|c| if matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c })
         .collect();
-    let file_name = if clean.to_lowercase().ends_with(".pdf") {
+    if clean.to_lowercase().ends_with(".pdf") {
         clean
     } else {
         format!("{clean}.pdf")
-    };
+    }
+}
 
+#[cfg(desktop)]
+fn save_pdf_desktop(file_name: &str, base64_data: &str) -> Result<Option<String>, String> {
     let mut dialog = rfd::FileDialog::new()
         .set_title("PDF olarak kaydet")
         .add_filter("PDF", &["pdf"])
-        .set_file_name(&file_name);
+        .set_file_name(file_name);
     if let Ok(profile) = std::env::var("USERPROFILE") {
         let downloads = std::path::Path::new(&profile).join("Downloads");
         if downloads.is_dir() {
@@ -87,7 +123,128 @@ fn save_pdf(base64_data: String, default_name: String) -> Result<Option<String>,
     Ok(Some(path.to_string_lossy().to_string()))
 }
 
-/* ---------- uygulama içi güncelleme ---------- */
+#[cfg(target_os = "android")]
+async fn save_pdf_mobile<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    file_name: &str,
+    base64_data: &str,
+) -> Result<Option<String>, String> {
+    let handle = app.state::<AndroidBridge<R>>();
+    let res: serde_json::Value = handle
+        .inner()
+        .0
+        .run_mobile_plugin_async(
+            "savePdf",
+            serde_json::json!({
+                "base64Data": base64_data,
+                "defaultName": file_name,
+            }),
+        )
+        .await
+        .map_err(|e| format!("Kaydetme penceresi açılamadı: {e}"))?;
+    let saved = res.get("saved").and_then(|v| v.as_bool()).unwrap_or(false);
+    if saved {
+        Ok(Some(
+            res.get("path")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+        ))
+    } else {
+        Ok(None)
+    }
+}
+
+/// PDF baytlarını base64 olarak alır, kullanıcıya kaydetme penceresi gösterir
+/// (masaüstünde "Farklı Kaydet", Android'de sistem belge kaydetme ekranı) ve
+/// seçilen yere yazar. İptal edilirse `None` döner.
+#[tauri::command]
+async fn save_pdf<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    base64_data: String,
+    default_name: String,
+) -> Result<Option<String>, String> {
+    let file_name = sanitized_pdf_name(&default_name);
+    #[cfg(desktop)]
+    {
+        let _ = app;
+        return save_pdf_desktop(&file_name, &base64_data);
+    }
+    #[cfg(target_os = "android")]
+    {
+        return save_pdf_mobile(&app, &file_name, &base64_data).await;
+    }
+}
+
+/// Android'in sistem yazdırma ekranını (yazıcılar + "PDF olarak kaydet")
+/// oluşturulan PDF ile açar.
+#[tauri::command]
+async fn print_pdf<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    base64_data: String,
+    job_name: String,
+) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let handle = app.state::<AndroidBridge<R>>();
+        let _: serde_json::Value = handle
+            .inner()
+            .0
+            .run_mobile_plugin_async(
+                "printPdf",
+                serde_json::json!({
+                    "base64Data": base64_data,
+                    "jobName": job_name,
+                }),
+            )
+            .await
+            .map_err(|e| format!("Yazdırma ekranı açılamadı: {e}"))?;
+        return Ok(());
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, base64_data, job_name);
+        Err("Bu komut yalnızca Android'de kullanılır".to_string())
+    }
+}
+
+/// Android'de dış bağlantıyı sistem tarayıcısında açar (Telegram, GitHub vb.).
+#[tauri::command]
+async fn open_url<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    url: String,
+) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("Yalnızca http(s) bağlantıları açılabilir".to_string());
+    }
+    #[cfg(target_os = "android")]
+    {
+        let handle = app.state::<AndroidBridge<R>>();
+        let _: serde_json::Value = handle
+            .inner()
+            .0
+            .run_mobile_plugin_async("openUrl", serde_json::json!({ "url": url }))
+            .await
+            .map_err(|e| format!("Bağlantı açılamadı: {e}"))?;
+        return Ok(());
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, url);
+        Err("Bu komut yalnızca Android'de kullanılır".to_string())
+    }
+}
+
+#[tauri::command]
+fn app_platform() -> &'static str {
+    if cfg!(target_os = "android") {
+        "android"
+    } else {
+        "desktop"
+    }
+}
+
+/* ---------- uygulama içi güncelleme (masaüstü) ---------- */
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -107,12 +264,14 @@ fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
 
+#[cfg(desktop)]
 fn version_parts(v: &str) -> Vec<u64> {
     let s = v.trim().trim_start_matches(|c| c == 'v' || c == 'V');
     let core = s.split(|c| c == '-' || c == '+').next().unwrap_or(s);
     core.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect()
 }
 
+#[cfg(desktop)]
 fn is_newer(latest: &str, current: &str) -> bool {
     let a = version_parts(latest);
     let b = version_parts(current);
@@ -127,6 +286,7 @@ fn is_newer(latest: &str, current: &str) -> bool {
     false
 }
 
+#[cfg(desktop)]
 fn http_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent("Baski-Duzenleyici-Updater")
@@ -136,10 +296,12 @@ fn http_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
         .map_err(|e| format!("HTTP istemcisi oluşturulamadı: {e}"))
 }
 
+#[cfg(desktop)]
 fn is_pe(bytes: &[u8]) -> bool {
     bytes.len() >= 2 && &bytes[..2] == b"MZ"
 }
 
+#[cfg(desktop)]
 fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
@@ -151,6 +313,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
     s
 }
 
+#[cfg(desktop)]
 fn exe_paths() -> Result<(PathBuf, PathBuf, PathBuf), String> {
     let exe = std::env::current_exe().map_err(|e| format!("Uygulama yolu bulunamadı: {e}"))?;
     let name = exe
@@ -165,6 +328,7 @@ fn exe_paths() -> Result<(PathBuf, PathBuf, PathBuf), String> {
 }
 
 /// GitHub'daki en son sürümü denetler ve güncelleme bilgisini döner.
+#[cfg(desktop)]
 #[tauri::command]
 async fn check_update() -> Result<UpdateInfo, String> {
     let current = env!("CARGO_PKG_VERSION").to_string();
@@ -216,6 +380,7 @@ async fn check_update() -> Result<UpdateInfo, String> {
 
 /// Yeni exe'yi indirir, SHA-256 ve MZ başlığıyla doğrular, çalışan exe'nin
 /// yanına `<exe>.update` olarak yazar. Değiştirme işlemi `apply_update`'te yapılır.
+#[cfg(desktop)]
 #[tauri::command]
 async fn download_update(url: String, digest: String) -> Result<(), String> {
     if !url.starts_with(ASSET_PREFIX) {
@@ -261,6 +426,7 @@ async fn download_update(url: String, digest: String) -> Result<(), String> {
 /// Çalışan exe'yi `.old` olarak yedekler, yeni exe'yi yerine koyar, yeni sürümü
 /// başlatır ve bu süreci sonlandırır. Windows çalışan exe'yi silemez ama
 /// aynı klasörde yeniden adlandırabilir.
+#[cfg(desktop)]
 #[tauri::command]
 fn apply_update() -> Result<(), String> {
     let (exe, staged, old) = exe_paths()?;
@@ -308,6 +474,7 @@ fn apply_update() -> Result<(), String> {
 }
 
 /// Açılışta önceki güncellemeden kalan `.old` / yarım `.update` dosyalarını temizler.
+#[cfg(desktop)]
 fn cleanup_old_update() {
     let Ok(exe) = std::env::current_exe() else { return };
     let Some(name) = exe.file_name().map(|n| n.to_string_lossy().to_string()) else { return };
@@ -327,6 +494,7 @@ fn cleanup_old_update() {
 }
 
 /// Manuel indirme için GitHub sürümler sayfasını varsayılan tarayıcıda açar.
+#[cfg(desktop)]
 #[tauri::command]
 fn open_release_page() -> Result<(), String> {
     #[cfg(windows)]
@@ -343,14 +511,45 @@ fn open_release_page() -> Result<(), String> {
     }
 }
 
+/* ---------- mobilde güncelleme komutları yok (APK GitHub'dan indirilir) ---------- */
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn check_update() -> Result<UpdateInfo, String> {
+    Err("Güncelleme yalnızca masaüstü sürümde kullanılabilir".to_string())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+async fn download_update(_url: String, _digest: String) -> Result<(), String> {
+    Err("Güncelleme yalnızca masaüstü sürümde kullanılabilir".to_string())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+fn apply_update() -> Result<(), String> {
+    Err("Güncelleme yalnızca masaüstü sürümde kullanılabilir".to_string())
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+fn open_release_page() -> Result<(), String> {
+    Err("Güncelleme yalnızca masaüstü sürümde kullanılabilir".to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(windows)]
     ensure_webview2();
+    #[cfg(desktop)]
     cleanup_old_update();
     tauri::Builder::default()
+        .plugin(native_plugin())
         .invoke_handler(tauri::generate_handler![
             save_pdf,
+            print_pdf,
+            open_url,
+            app_platform,
             app_version,
             check_update,
             download_update,

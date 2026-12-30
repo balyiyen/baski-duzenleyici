@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe"><img alt="Windows .EXE indir" src="https://img.shields.io/badge/indir-.EXE-2f66d8?style=for-the-badge"></a>
-  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html"><img alt="HTML indir" src="https://img.shields.io/badge/indir-.HTML-e34f26?style=for-the-badge"></a>
+  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.apk"><img alt="Android .APK indir" src="https://img.shields.io/badge/indir-.APK-3ddc84?style=for-the-badge"></a>
 </p>
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
@@ -29,6 +29,7 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 - Sonucu **PDF olarak indirir** veya **kaydetmeden yazıcıya** gönderir.
 - Kargo etiketlerindeki karmaşık maske/blend yapılarını bozmadan basar.
 - Masaüstü sürümü **kendini otomatik günceller**: açılışta yeni sürüm varsa indirir, doğrular ve açık işin yoksa yeniden başlayarak güncellenir.
+- **Android sürümü** aynı arayüzü telefona uyarlar: dokunmatik kırpma, sistem dosya seçici, sistem kaydetme ve sistem yazdırma ekranları.
 
 ## Kurulum
 
@@ -36,21 +37,22 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 
 İmzasız bir exe olduğu için Windows SmartScreen "Windows kişisel bilgisayarınızı korudu" derse **Daha fazla bilgi → Yine de çalıştır** de.
 
-Tarayıcıda çalışan tek dosya sürümü de duruyor: [`Baski-Duzenleyici.html`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html) — indir, çift tıkla, çevrimdışı açılır. `start.bat` önce exe'yi, yoksa HTML dosyasını açar.
+**Android:** [`Baski-Duzenleyici.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.apk) dosyasını telefona indirip aç; "Bilinmeyen kaynaklardan yüklemeye izin ver" dersen kurulur. Android 7.0 (API 24) ve üzeri; arm64, armv7 ve x86_64 cihazları destekler. Telefonda arayüz sadeleşir: önizleme üstte, ayarlar altta, **PDF indir / Yazdır** düğmeleri alttaki çubukta. Dosya seçme, PDF kaydetme ve yazdırma Android'in kendi sistem ekranlarını kullanır. APK release anahtarıyla imzalanmıştır; sonraki sürümler üzerine kurulabilir.
 
-İndirilecek tek dosya: [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe) (yaklaşık 5,2 MB) · alternatif: [`Baski-Duzenleyici.html`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html) (yaklaşık 2 MB).
+İndirilecek dosyalar: [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe) (yaklaşık 5,2 MB, Windows) · [`Baski-Duzenleyici.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.apk) (yaklaşık 14,2 MB, Android).
 
 ### Güncelleme
 
-- **Otomatik:** Uygulama her açılışta GitHub'daki son sürümü kendisi denetler. Yeni sürüm varsa indirir, SHA-256 ile doğrular; iş yapmıyorsan yeniden başlayıp güncellenir. O sırada üzerinde çalıştığın dosyalar varsa silinmez; üstteki yeşil **🔄 Yeniden başlat ve güncelle** butonuna basınca geçer.
-- **Elle:** Üstteki **🔄 Güncelle** butonu denetimi hemen başlatır. Bir sorun olursa **⬇ Manuel indir** GitHub sürümler sayfasını tarayıcıda açar; yeni exe'yi indirip eskisinin üzerine koyman yeterli (dosyaların kaybolmaz).
+- **Otomatik (Windows):** Uygulama her açılışta GitHub'daki son sürümü kendisi denetler. Yeni sürüm varsa indirir, SHA-256 ile doğrular; iş yapmıyorsan yeniden başlayıp güncellenir. O sırada üzerinde çalıştığın dosyalar varsa silinmez; üstteki yeşil **🔄 Yeniden başlat ve güncelle** butonuna basınca geçer.
+- **Elle (Windows):** Üstteki **🔄 Güncelle** butonu denetimi hemen başlatır. Bir sorun olursa **⬇ Manuel indir** GitHub sürümler sayfasını tarayıcıda açar; yeni exe'yi indirip eskisinin üzerine koyman yeterli (dosyaların kaybolmaz).
+- **Android:** Uygulama içi güncelleme yoktur; yeni sürümü GitHub Releases sayfasından APK olarak indirip üzerine kur.
 
 ## Kullanım
 
-1. Dosyaları sürükle-bırak veya **Dosya seç** ile ekle.
+1. Dosyaları sürükle-bırak veya **Dosya seç** (Android'de **Dosya ekle**) ile ekle.
 2. Kağıt boyutunu seç (A4 varsayılan) ya da özel mm gir.
 3. Önizlemede dosyayı taşı; ölçek, döndürme, kırpma, kopya sayısı ve ızgarayı ayarla.
-4. **PDF indir** veya **Yazdır (kaydetmeden)**.
+4. **PDF indir** veya **Yazdır (kaydetmeden)**. Android'de kaydetme ve yazdırma sistem ekranlarıyla yapılır.
 
 ## Özellikler
 
@@ -65,7 +67,9 @@ Tarayıcıda çalışan tek dosya sürümü de duruyor: [`Baski-Duzenleyici.html
 | **Çoğaltma** | Kopya sayısı ile döşeme, otomatik sayfalama, kesim çizgileri, seçileni kopyala |
 | **Düzenleme** | Geri al / yinele (Ctrl+Z / Ctrl+Y), seçili öğeyi sil (Delete) |
 | **Çoklu dosya** | Her dosya ayrı sayfa veya hepsi tek sayfada |
-| **Güncelleme** | Exe: açılışta otomatik denetim + indirme; tek tuşla güncelle, manuel indirme seçeneği (HTML sürümünde yok) |
+| **Platform** | Windows (exe) · Android (APK) — aynı arayüz, telefonda sade mobil yerleşim |
+| **Android** | Sistem dosya seçici, sistem kaydetme ekranı, sistem yazdırma ekranı, dokunmatik kırpma tutamaçları |
+| **Güncelleme** | Windows: açılışta otomatik denetim + indirme; tek tuşla güncelle, manuel indirme seçeneği (Android: yeni APK elle kurulur) |
 | **Dil** | Türkçe / English |
 
 ## Geliştirici
@@ -75,14 +79,14 @@ npm.cmd install
 npm.cmd run dev        # geliştirme sunucusu
 npm.cmd test           # çekirdek/PDF üretim testleri
 npm.cmd run test:e2e   # tarayıcı testi (dev sunucusu açıkken)
-npm.cmd run build      # tek dosyalık Baski-Duzenleyici.html üretir
-npm.cmd run test:single # üretilen tek dosyayı file:// üzerinde test eder
+npm.cmd run build      # arayüzü derler (dist/)
 npm.cmd run build:exe  # Windows exe'sini üretir (Rust + Visual Studio C++ Build Tools gerekir)
+npm.cmd run build:apk  # Android APK'sını üretir (Android SDK + NDK gerekir; imza için keystore.properties)
 npm.cmd run test:exe   # derlenmiş exe'yi uçtan uca test eder (yükleme, kaydetme, yazdırma, güncelleme arayüzü)
 npm.cmd run test:update # güncelleme değiştirmeyi geçici klasörde test eder (ağa çıkmaz)
 ```
 
-Kaynak kod `src/` altındadır; tek dosya `vite-plugin-singlefile` ile oluşturulur (`pdfjs` worker'ı blob olarak gömülüdür). Masaüstü kabuğu `src-tauri/` altında Tauri 2 ile yazılmıştır: arayüz aynı HTML'dir, **PDF indir** yerel "Farklı Kaydet" penceresini açar, **Yazdır** WebView2 yazdırma önizlemesini açar. WebView2 eksikse uygulama ilk açılışta resmi bootstrapper'ı indirip sessizce kurar. Güncelleyici GitHub Releases API'sinden `releases/latest` yanıtını ve `Baski-Duzenleyici.exe` asset'inin SHA-256 özetini okur; yeni sürüm yayınlarken `Cargo.toml` / `tauri.conf.json` / `package.json` sürümünü artırıp `vX.Y.Z` etiketiyle exe asset'ini yükle (önce eski exe'yi indirmiş bir kullanıcı, yeni sürümü yüklediğinden bir sonraki sürümde otomatik güncellenir).
+Kaynak kod `src/` altındadır. Masaüstü kabuğu `src-tauri/` altında Tauri 2 ile yazılmıştır: arayüz aynıdır, **PDF indir** yerel "Farklı Kaydet" penceresini açar, **Yazdır** WebView2 yazdırma önizlemesini açar. WebView2 eksikse uygulama ilk açılışta resmi bootstrapper'ı indirip sessizce kurar. Android sürümü aynı Tauri kabuğunu kullanır (`src-tauri/gen/android`): `NativePlugin.kt` PDF kaydetme için sistemin belge kaydetme ekranını, yazdırma için sistem yazdırma ekranını açar; dış bağlantılar sistem tarayıcısında açılır. Telefonlarda `src/style.css` içindeki dar ekran ve dokunmatik kuralları sade mobil yerleşimi uygular. APK'yı imzalamak için `src-tauri/gen/android/keystore.properties` (git dışı) gerekir; yoksa release derlemesi imzasız çıkar. Güncelleyici GitHub Releases API'sinden `releases/latest` yanıtını ve `Baski-Duzenleyici.exe` asset'inin SHA-256 özetini okur; yeni sürüm yayınlarken `Cargo.toml` / `tauri.conf.json` / `package.json` sürümünü artırıp `vX.Y.Z` etiketiyle exe ve APK asset'lerini yükle (önce eski exe'yi indirmiş bir kullanıcı, yeni sürümü yüklediğinden bir sonraki sürümde otomatik güncellenir).
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
 

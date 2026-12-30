@@ -34,6 +34,8 @@ let cropState = null;
 const newId = () => `u${nextUid++}`;
 const round1 = (v) => Math.round(v * 10) / 10;
 const inTauri = typeof window !== 'undefined' && !!window.__TAURI_INTERNALS__;
+let appPlatform = inTauri ? 'desktop' : 'web';
+const isAndroid = () => appPlatform === 'android';
 
 async function blobToBase64(blob) {
   const buf = new Uint8Array(await blob.arrayBuffer());
@@ -132,8 +134,8 @@ function updateButtonKey() {
 function renderUpdateUi() {
   const box = $('updateBox');
   if (!box) return;
-  box.hidden = !inTauri;
-  if (!inTauri) return;
+  box.hidden = !inTauri || isAndroid();
+  if (!inTauri || isAndroid()) return;
   $('versionLabel').textContent = update.version ? t('updateVersion', { v: update.version }) : '';
   const btn = $('updateBtn');
   const busy = update.phase === 'checking' || update.phase === 'downloading' || update.phase === 'applying';
@@ -226,7 +228,7 @@ async function runUpdate({ manual = false } = {}) {
 }
 
 async function initUpdateUi() {
-  if (!inTauri) return;
+  if (!inTauri || isAndroid()) return;
   renderUpdateUi();
   try {
     update.version = await invoke('app_version');
@@ -452,8 +454,10 @@ function computeZoom() {
   const p = paper();
   if (state.zoomSetting === 'fit') {
     const wrap = $('paperWrap');
-    const availW = Math.max(120, wrap.clientWidth - 70);
-    const availH = Math.max(120, wrap.clientHeight - 70);
+    const narrow = window.matchMedia('(max-width: 760px)').matches;
+    const pad = narrow ? 40 : 70;
+    const availW = Math.max(120, wrap.clientWidth - pad);
+    const availH = Math.max(120, wrap.clientHeight - pad);
     return Math.max(0.4, Math.min(6, Math.min(availW / p.w, availH / p.h)));
   }
   return Number(state.zoomSetting) || 2.2;
@@ -507,9 +511,12 @@ function drawRulers() {
           ctx.textBaseline = 'bottom';
           ctx.fillText(label, 1, pos - 1);
         } else {
-          ctx.textAlign = 'left';
+          // Cetvelin sağ ucuna denk gelen son etiket taşmasın diye sola yasla
+          const tw = ctx.measureText(label).width;
+          const toLeft = pos + 2 + tw > len;
+          ctx.textAlign = toLeft ? 'right' : 'left';
           ctx.textBaseline = 'top';
-          ctx.fillText(label, pos + 2, 1);
+          ctx.fillText(label, toLeft ? pos - 2 : pos + 2, 1);
         }
       }
     }
@@ -1038,7 +1045,39 @@ function applyScaleChange() {
 
 /* ---------- init ---------- */
 
-function init() {
+async function createPdfBytes() {
+  const exportItems = [];
+  for (const it of state.items) {
+    exportItems.push({ ...it, dataUrl: await outputDataUrl(it) });
+  }
+  return buildPdf({
+    items: exportItems,
+    paper: paper(),
+    mode: state.mode,
+    grid: state.grid,
+    cutMarks: state.cutMarks,
+  });
+}
+
+function pdfFileName() {
+  return (state.items[0]?.name || 'baski')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[^\w\-ğüşıöçĞÜŞİÖÇ ]/g, '_') + t('fileSuffix') + '.pdf';
+}
+
+async function init() {
+  if (inTauri) {
+    try { appPlatform = await invoke('app_platform'); } catch { appPlatform = 'desktop'; }
+  }
+  if (isAndroid()) {
+    document.documentElement.classList.add('android');
+    state.zoomSetting = 'fit';
+    $('zoom').value = 'fit';
+    $('dropTitle').dataset.i18n = 'dropTitleMobile';
+    $('dropHint').dataset.i18n = 'dropHintMobile';
+    $('cropHint').dataset.i18n = 'cropHintMobile';
+    $('dragHint').dataset.i18n = 'dragHintMobile';
+  }
   initLang();
   renderPaperOptions();
   $('paperPreset').value = state.preset;
@@ -1323,27 +1362,30 @@ function init() {
     if (state.zoomSetting === 'fit') renderPaper();
   });
 
+  // Mobilde/insets oturunca önizleme alanı yeniden boyutlanınca "Sığdır" ölçeğini tazele
+  if (typeof ResizeObserver === 'function') {
+    let fitRaf = 0;
+    let lastSize = '';
+    new ResizeObserver((entries) => {
+      const r = entries[0].contentRect;
+      const size = `${Math.round(r.width)}x${Math.round(r.height)}`;
+      if (size === lastSize) return;
+      lastSize = size;
+      if (state.zoomSetting !== 'fit') return;
+      cancelAnimationFrame(fitRaf);
+      fitRaf = requestAnimationFrame(() => renderPaper());
+    }).observe($('paperWrap'));
+  }
+
   $('download').addEventListener('click', async () => {
     if (!state.items.length) return status('addFileFirst', {}, true);
     try {
       status('creating');
-      const exportItems = [];
-      for (const it of state.items) {
-        exportItems.push({ ...it, dataUrl: await outputDataUrl(it) });
-      }
-      const bytes = await buildPdf({
-        items: exportItems,
-        paper: paper(),
-        mode: state.mode,
-        grid: state.grid,
-        cutMarks: state.cutMarks,
-      });
+      const bytes = await createPdfBytes();
       const blob = new Blob([bytes], { type: 'application/pdf' });
-      const filename = (state.items[0]?.name || 'baski')
-        .replace(/\.[^.]+$/, '')
-        .replace(/[^\w\-ğüşıöçĞÜŞİÖÇ ]/g, '_') + t('fileSuffix') + '.pdf';
+      const filename = pdfFileName();
       if (inTauri) {
-        // Masaüstü uygulamasında yerel "Farklı Kaydet" penceresi aç
+        // Masaüstünde "Farklı Kaydet", Android'de sistem belge kaydetme ekranı açılır
         const b64 = await blobToBase64(blob);
         const saved = await invoke('save_pdf', { base64Data: b64, defaultName: filename });
         status(saved ? 'downloaded' : '');
@@ -1361,8 +1403,23 @@ function init() {
     }
   });
 
-  $('print').addEventListener('click', () => {
+  $('print').addEventListener('click', async () => {
     if (!state.items.length) return status('addFileFirst', {}, true);
+    if (isAndroid()) {
+      // Android'de sistem yazdırma ekranı (yazıcılar + PDF olarak kaydet)
+      try {
+        status('creating');
+        const bytes = await createPdfBytes();
+        const b64 = await blobToBase64(new Blob([bytes], { type: 'application/pdf' }));
+        const jobName = pdfFileName().replace(/\.pdf$/i, '');
+        await invoke('print_pdf', { base64Data: b64, jobName });
+        status('printing');
+        setTimeout(() => { if (state.statusInfo.key === 'printing') status(''); }, 2500);
+      } catch (e) {
+        status('pdfError', { msg: e.message }, true);
+      }
+      return;
+    }
     const html = printHtml({
       items: state.items,
       paper: paper(),
@@ -1372,6 +1429,19 @@ function init() {
     });
     printHtmlDocument(html);
   });
+
+  const tgLink = document.querySelector('footer .telegram');
+  if (tgLink) {
+    tgLink.addEventListener('click', async (e) => {
+      if (!isAndroid()) return;
+      e.preventDefault();
+      try {
+        await invoke('open_url', { url: tgLink.href });
+      } catch (err) {
+        status('error', { msg: String(err) }, true);
+      }
+    });
+  }
 
   onLangChange(() => {
     renderPaperOptions();
@@ -1389,4 +1459,5 @@ function init() {
   initUpdateUi();
 }
 
-init();
+init().catch((e) => { console.error(e); });
+

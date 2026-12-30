@@ -1,5 +1,7 @@
-import * as pdfjsLib from 'pdfjs-dist';
-import workerCode from 'pdfjs-dist/build/pdf.worker.min.mjs?raw';
+// legacy build: eski Android System WebView sürümlerinde (ör. Chrome 113) çalışsın
+// diye gerekli polyfill'leri içerir (Promise.withResolvers, URL.parse vb.).
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import workerCode from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?raw';
 import { normalizeCrop, isFullCrop } from './core.js';
 
 // Worker'ı blob URL olarak veriyoruz: tek dosyalık HTML (file://) dağıtımında da çalışır.

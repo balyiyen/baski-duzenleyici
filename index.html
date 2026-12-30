@@ -25,8 +25,8 @@
     <div class="main">
       <aside class="panel">
         <div class="drop" id="drop">
-          <strong data-i18n="dropTitle">📂 Dosyaları buraya sürükle</strong>
-          <span data-i18n="dropHint">veya seçmek için tıkla (PDF, JPG, PNG — çoklu)</span>
+          <strong id="dropTitle" data-i18n="dropTitle">📂 Dosyaları buraya sürükle</strong>
+          <span id="dropHint" data-i18n="dropHint">veya seçmek için tıkla (PDF, JPG, PNG — çoklu)</span>
           <input type="file" id="file" multiple accept=".pdf,image/jpeg,image/png,image/webp" hidden>
         </div>
 
@@ -94,7 +94,7 @@
             <button type="button" id="cropApply" class="primary" data-i18n="cropApply">✔ Uygula</button>
             <button type="button" id="cropCancel" data-i18n="cropCancel">İptal</button>
           </div>
-          <p class="hint small" data-i18n="cropHint">Kırpma modunda tutamaçları sürükle; Enter uygular, Esc iptal eder.</p>
+          <p class="hint small" id="cropHint" data-i18n="cropHint">Kırpma modunda tutamaçları sürükle; Enter uygular, Esc iptal eder.</p>
         </section>
 
         <section>
@@ -126,7 +126,7 @@
           </div>
           <button id="duplicate" class="wide" data-i18n="duplicate">📄 Seçileni kopyala</button>
           <button id="applyAll" class="wide" data-i18n="applyAll">Ölçek/konum/döndürmeyi tümüne uygula</button>
-          <p class="hint small" data-i18n="dragHint">Önizlemede öğeyi fareyle sürükleyebilirsin; ok tuşları 0,5 mm (Shift 5 mm) kaydırır.</p>
+          <p class="hint small" id="dragHint" data-i18n="dragHint">Önizlemede öğeyi fareyle sürükleyebilirsin; ok tuşları 0,5 mm (Shift 5 mm) kaydırır.</p>
         </section>
 
         <div class="actions">

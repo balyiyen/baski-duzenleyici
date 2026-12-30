@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe"><img alt="Download Windows .EXE" src="https://img.shields.io/badge/download-.EXE-2f66d8?style=for-the-badge"></a>
-  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html"><img alt="Download HTML" src="https://img.shields.io/badge/download-.HTML-e34f26?style=for-the-badge"></a>
+  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.apk"><img alt="Download Android .APK" src="https://img.shields.io/badge/download-.APK-3ddc84?style=for-the-badge"></a>
 </p>
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
@@ -29,6 +29,7 @@ A small tool that places PDF, JPG and PNG files anywhere on a sheet of paper, th
 - Exports a **PDF** or prints **without saving** anything.
 - Keeps complex mask/blend structures of shipping labels intact.
 - The desktop app **updates itself automatically**: on launch it checks for a new version, downloads and verifies it, and restarts into the update when no work is open.
+- The **Android version** adapts the same interface to phones: touch cropping, system file picker, system save and system print screens.
 
 ## Install
 
@@ -36,21 +37,22 @@ A small tool that places PDF, JPG and PNG files anywhere on a sheet of paper, th
 
 Because the exe is unsigned, Windows SmartScreen may say "Windows protected your PC"; choose **More info → Run anyway**.
 
-The single-file browser version is still available: [`Baski-Duzenleyici.html`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html) — download, double-click and it works offline. `start.bat` launches the exe if present, otherwise the HTML file.
+**Android:** Download [`Baski-Duzenleyici.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.apk) to your phone and open it; allow "Install unknown apps" if prompted. Requires Android 7.0 (API 24) or newer; supports arm64, armv7 and x86_64 devices. The phone layout is simplified: preview on top, settings below, **Download PDF / Print** buttons in the bottom bar. File picking, PDF saving and printing use Android's own system screens. The APK is signed with a release key, so future versions install over it.
 
-Single downloadable file: [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe) (about 5.2 MB) · alternative: [`Baski-Duzenleyici.html`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.html) (about 2 MB).
+Downloads: [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe) (about 5.2 MB, Windows) · [`Baski-Duzenleyici.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.apk) (about 14.2 MB, Android).
 
 ### Updating
 
-- **Automatic:** every launch checks GitHub for the latest release. When a new version exists it is downloaded and verified via SHA-256; if you have no work open, the app restarts into the update. If you do have files open, nothing is lost — press the green **🔄 Restart and update** button when ready.
-- **Manual:** the **🔄 Update** button runs a check immediately. If anything goes wrong, **⬇ Manual download** opens the GitHub releases page in your browser; download the new exe and replace the old one (your files are not stored in the app).
+- **Automatic (Windows):** every launch checks GitHub for the latest release. When a new version exists it is downloaded and verified via SHA-256; if you have no work open, the app restarts into the update. If you do have files open, nothing is lost — press the green **🔄 Restart and update** button when ready.
+- **Manual (Windows):** the **🔄 Update** button runs a check immediately. If anything goes wrong, **⬇ Manual download** opens the GitHub releases page in your browser; download the new exe and replace the old one (your files are not stored in the app).
+- **Android:** there is no in-app updater; download the new APK from the GitHub Releases page and install it over the old one.
 
 ## Usage
 
-1. Drag & drop files, or use **Choose file**.
+1. Drag & drop files, or use **Choose file** (**Add a file** on Android).
 2. Pick a paper size (A4 by default) or enter a custom size in mm.
 3. Drag the item on the preview; set scale, rotation, crop, copies and grid.
-4. Hit **Download PDF** or **Print (without saving)**.
+4. Hit **Download PDF** or **Print (without saving)**. On Android, saving and printing use the system screens.
 
 ## Features
 
@@ -65,7 +67,9 @@ Single downloadable file: [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/
 | **Tiling** | Copy count with tiling, automatic page overflow, cut lines, duplicate selected |
 | **Editing** | Undo / redo (Ctrl+Z / Ctrl+Y), delete selected (Delete) |
 | **Multiple files** | One page per file, or all on a single page |
-| **Updates** | Exe: automatic check + download on launch; one-click update, manual download fallback (not in the HTML build) |
+| **Platform** | Windows (exe) · Android (APK) — same interface, simplified mobile layout on phones |
+| **Android** | System file picker, system save screen, system print screen, touch crop handles |
+| **Updates** | Windows: automatic check + download on launch; one-click update, manual download fallback (Android: install the new APK manually) |
 | **Language** | Turkish / English |
 
 ## Development
@@ -75,14 +79,14 @@ npm.cmd install
 npm.cmd run dev         # dev server
 npm.cmd test            # core / PDF generation tests
 npm.cmd run test:e2e    # browser test (with dev server running)
-npm.cmd run build       # produces single-file Baski-Duzenleyici.html
-npm.cmd run test:single # tests the built single file over file://
+npm.cmd run build       # builds the frontend (dist/)
 npm.cmd run build:exe   # builds the Windows exe (needs Rust + Visual Studio C++ Build Tools)
+npm.cmd run build:apk   # builds the Android APK (needs Android SDK + NDK; keystore.properties for signing)
 npm.cmd run test:exe    # end-to-end tests the built exe (load, save, print, update UI)
 npm.cmd run test:update # tests the update swap in a temp folder (no network)
 ```
 
-Source lives in `src/`; the single file is built with `vite-plugin-singlefile` (the `pdfjs` worker is embedded as a blob). The desktop shell lives in `src-tauri/` and uses Tauri 2: the UI is the same HTML, **Download PDF** opens the native "Save as" dialog and **Print** opens the WebView2 print preview. If WebView2 is missing, the app downloads and silently installs the official bootstrapper on first launch. The updater reads `releases/latest` from the GitHub Releases API and the SHA-256 digest of the `Baski-Duzenleyici.exe` asset; to publish a new version bump the version in `Cargo.toml` / `tauri.conf.json` / `package.json` and upload the exe asset under a `vX.Y.Z` tag (users on the previous release will auto-update to the next one).
+Source lives in `src/`. The desktop shell lives in `src-tauri/` and uses Tauri 2: the UI is the same, **Download PDF** opens the native "Save as" dialog and **Print** opens the WebView2 print preview. If WebView2 is missing, the app downloads and silently installs the official bootstrapper on first launch. The Android build reuses the same Tauri shell (`src-tauri/gen/android`): `NativePlugin.kt` opens the system document save screen for PDF saving and the system print screen for printing; external links open in the system browser. Narrow-screen and touch rules in `src/style.css` provide the simplified mobile layout. Signing the APK requires `src-tauri/gen/android/keystore.properties` (not tracked in git); without it the release build stays unsigned. The updater reads `releases/latest` from the GitHub Releases API and the SHA-256 digest of the `Baski-Duzenleyici.exe` asset; to publish a new version bump the version in `Cargo.toml` / `tauri.conf.json` / `package.json` and upload the exe and APK assets under a `vX.Y.Z` tag (users on the previous release will auto-update to the next one).
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
 

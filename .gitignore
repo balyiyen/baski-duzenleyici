@@ -1,9 +1,10 @@
 node_modules/
 dist/
 src-tauri/target/
-src-tauri/gen/
+src-tauri/gen/schemas/
 test/downloads/
 test/*.pdf
 test/*.png
+Baski-Duzenleyici.apk
 *.log
 .DS_Store

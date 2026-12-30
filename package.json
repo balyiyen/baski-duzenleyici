@@ -1,6 +1,6 @@
 {
   "name": "print-layout",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "PDF ve görselleri kağıt üzerinde konumlandırıp yazdırılabilir PDF üreten basit araç",
@@ -8,6 +8,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "vite build && node scripts/copy-single.mjs",
     "build:exe": "tauri build --no-bundle && node scripts/copy-exe.mjs",
+    "build:apk": "tauri android build --apk -t aarch64 armv7 x86_64 && node scripts/copy-apk.mjs",
     "build:installer": "tauri build",
     "tauri": "tauri",
     "preview": "vite preview --host 127.0.0.1",
