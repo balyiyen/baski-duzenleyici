@@ -17,8 +17,6 @@ const UPDATE_API: &str = "https://api.github.com/repos/balyiyen/baski-duzenleyic
 const RELEASE_PAGE: &str = "https://github.com/balyiyen/baski-duzenleyici/releases/latest";
 #[cfg(any(desktop, target_os = "android"))]
 const ASSET_PREFIX: &str = "https://github.com/balyiyen/baski-duzenleyici/releases/download/";
-#[cfg(desktop)]
-const EXE_ASSET: &str = "Baski-Duzenleyici.exe";
 
 /// Konsol penceresi açmadan komut çalıştırır (Windows).
 #[cfg(windows)]
@@ -352,12 +350,36 @@ async fn check_update() -> Result<UpdateInfo, String> {
     let mut digest = None;
     let mut size = None;
     if let Some(assets) = json.get("assets").and_then(|v| v.as_array()) {
+        let tag_lower = tag.to_ascii_lowercase();
+        let mut fallback = None;
         for a in assets {
-            if a.get("name").and_then(|v| v.as_str()) == Some(EXE_ASSET) {
-                url = a.get("browser_download_url").and_then(|v| v.as_str()).map(|s| s.to_string());
-                digest = a.get("digest").and_then(|v| v.as_str()).map(|s| s.to_string());
-                size = a.get("size").and_then(|v| v.as_u64());
+            let Some(name) = a.get("name").and_then(|v| v.as_str()) else { continue };
+            let lower = name.to_ascii_lowercase();
+            // Sürüm etiketli ad (ör. Baski-Duzenleyici-v0.6.0.exe) tercih edilir;
+            // eski sürümlerin beklediği adsız ad (Baski-Duzenleyici.exe) yedek kalır.
+            if !(lower.starts_with("baski-duzenleyici") && lower.ends_with(".exe")) {
+                continue;
+            }
+            let candidate = (
+                a.get("browser_download_url").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                a.get("digest").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                a.get("size").and_then(|v| v.as_u64()),
+            );
+            if lower.contains(&tag_lower) {
+                url = candidate.0;
+                digest = candidate.1;
+                size = candidate.2;
                 break;
+            }
+            if fallback.is_none() {
+                fallback = Some(candidate);
+            }
+        }
+        if url.is_none() {
+            if let Some((u, d, s)) = fallback {
+                url = u;
+                digest = d;
+                size = s;
             }
         }
     }

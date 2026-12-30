@@ -49,8 +49,14 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
         private const val UPDATE_API = "https://api.github.com/repos/balyiyen/baski-duzenleyici/releases/latest"
         private const val RELEASE_PAGE = "https://github.com/balyiyen/baski-duzenleyici/releases/latest"
         private const val ASSET_PREFIX = "https://github.com/balyiyen/baski-duzenleyici/releases/download/"
-        private const val APK_ASSET = "Baski-Duzenleyici.apk"
+        private const val APK_FILE_NAME = "Baski-Duzenleyici.apk"
         private const val MAX_APK_BYTES = 150L * 1024 * 1024
+
+        /** Sürüm etiketli (Baski-Duzenleyici-v0.6.0.apk) ve eski adsız APK adlarını eşleştirir. */
+        private fun isApkAsset(name: String): Boolean {
+            val lower = name.lowercase()
+            return lower.startsWith("baski-duzenleyici") && lower.endsWith(".apk")
+        }
     }
 
     @Command
@@ -354,7 +360,7 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
             throw IllegalArgumentException("SHA-256 özeti geçersiz")
         }
         val dir = updateDir()
-        val finalFile = File(dir, APK_ASSET)
+        val finalFile = File(dir, APK_FILE_NAME)
         // Aynı sürüm daha önce indirildiyse yeniden indirme.
         if (finalFile.isFile && sha256Hex(finalFile) == expected) {
             verifyApk(finalFile, version)?.let { throw IllegalStateException(it) }
@@ -419,21 +425,41 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
                 if (code !in 200..299) throw IllegalStateException("GitHub yanıtı: HTTP $code")
                 val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val json = JSONObject(body)
-                val tag = optStr(json, "tag_name")?.trim()?.trimStart('v', 'V') ?: ""
+                val rawTag = optStr(json, "tag_name")?.trim() ?: ""
+                val tag = rawTag.trimStart('v', 'V')
                 if (tag.isEmpty()) throw IllegalStateException("Sürüm bilgisi okunamadı")
                 var assetUrl: String? = null
                 var digest: String? = null
                 var size: Long? = null
                 val assets = json.optJSONArray("assets")
                 if (assets != null) {
+                    var fallbackUrl: String? = null
+                    var fallbackDigest: String? = null
+                    var fallbackSize: Long? = null
                     for (i in 0 until assets.length()) {
                         val a = assets.optJSONObject(i) ?: continue
-                        if (optStr(a, "name") == APK_ASSET) {
-                            assetUrl = optStr(a, "browser_download_url")
-                            digest = optStr(a, "digest")
-                            if (!a.isNull("size")) size = a.optLong("size")
+                        val name = optStr(a, "name") ?: continue
+                        if (!isApkAsset(name)) continue
+                        val aUrl = optStr(a, "browser_download_url")
+                        val aDigest = optStr(a, "digest")
+                        val aSize = if (!a.isNull("size")) a.optLong("size") else null
+                        // Sürüm etiketli ad (Baski-Duzenleyici-v0.6.0.apk) tercih edilir.
+                        if (rawTag.isNotEmpty() && name.lowercase().contains(rawTag.lowercase())) {
+                            assetUrl = aUrl
+                            digest = aDigest
+                            size = aSize
                             break
                         }
+                        if (fallbackUrl == null) {
+                            fallbackUrl = aUrl
+                            fallbackDigest = aDigest
+                            fallbackSize = aSize
+                        }
+                    }
+                    if (assetUrl == null) {
+                        assetUrl = fallbackUrl
+                        digest = fallbackDigest
+                        size = fallbackSize
                     }
                 }
                 val current = currentVersionName()

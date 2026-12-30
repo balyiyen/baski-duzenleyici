@@ -8,6 +8,7 @@ export const PAPER_PRESETS = [
   { id: 'a6', name: 'A6', en: 'A6', w: 105, h: 148 },
   { id: 'letter', name: 'Letter', en: 'Letter', w: 215.9, h: 279.4 },
   { id: 'legal', name: 'Legal', en: 'Legal', w: 216, h: 356 },
+  { id: 'label6040', name: 'Etiket 60 × 40 mm', en: 'Label 60 × 40 mm', w: 60, h: 40 },
   { id: 'label80100', name: 'Etiket 80 × 100 mm', en: 'Label 80 × 100 mm', w: 80, h: 100 },
   { id: 'label100150', name: 'Etiket 100 × 150 mm', en: 'Label 100 × 150 mm', w: 100, h: 150 },
   { id: 'label100200', name: 'Etiket 100 × 200 mm', en: 'Label 100 × 200 mm', w: 100, h: 200 },

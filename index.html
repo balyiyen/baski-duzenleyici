@@ -2,13 +2,14 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='14' fill='%232f66d8'/><path d='M20 25h60v11H20zM20 45h60v11H20zM20 65h40v11H20z' fill='white'/></svg>" />
   <title>Baskı Düzenleyici</title>
 </head>
 <body>
   <div id="app">
     <header>
+      <button type="button" id="backToMenu" class="back-btn" hidden>← <span data-i18n="menuBack">Menü</span></button>
       <h1 data-i18n="appTitle">🖨️ Baskı Düzenleyici</h1>
       <span class="hint" data-i18n="headerHint">PDF / JPG / PNG → kağıt üzerinde konumla → PDF indir veya yazdır</span>
       <div class="update-box" id="updateBox" hidden>
@@ -22,7 +23,28 @@
       </div>
     </header>
 
-    <div class="main">
+    <section id="menuView" class="menu-view" hidden>
+      <div class="menu-card">
+        <div class="menu-hero">
+          <div class="menu-logo" aria-hidden="true">🖨️</div>
+          <h2 data-i18n="menuTagline">Belgeni kağıda yerleştir, kaydet veya yazdır</h2>
+          <p class="menu-desc" data-i18n="menuDesc">PDF, JPG veya PNG yükle; belgeyi sayfada istediğin boyuta getir, PDF olarak kaydet ya da yazdır.</p>
+        </div>
+        <button type="button" id="menuPick" class="menu-primary">📄 <span data-i18n="menuPick">Belge Yükle</span></button>
+        <p class="menu-tip" data-i18n="menuPinchTip">İpucu: Belgeyi yükledikten sonra önizlemede iki parmakla büyütüp küçültebilirsin.</p>
+        <div id="menuUpdateSlot" class="menu-update-slot"></div>
+        <details class="menu-help">
+          <summary data-i18n="menuHelp">❓ Nasıl kullanılır?</summary>
+          <ol>
+            <li data-i18n="menuHelp1">📄 Belge Yükle ile PDF, JPG veya PNG seç.</li>
+            <li data-i18n="menuHelp2">👆 Belgeyi sayfada parmağınla sürükle; iki parmakla büyüt veya küçült, istersen kırp ya da döndür.</li>
+            <li data-i18n="menuHelp3">💾 PDF indir ile kaydet veya 🖨️ Yazdır ile kağıda gönder.</li>
+          </ol>
+        </details>
+      </div>
+    </section>
+
+    <div class="main" id="editorMain">
       <aside class="panel">
         <div class="drop" id="drop">
           <strong id="dropTitle" data-i18n="dropTitle">📂 Dosyaları buraya sürükle</strong>
@@ -129,6 +151,7 @@
           <p class="hint small" id="dragHint" data-i18n="dragHint">Önizlemede öğeyi fareyle sürükleyebilirsin; ok tuşları 0,5 mm (Shift 5 mm) kaydırır.</p>
         </section>
 
+        <p class="hint small print-hint" id="printHint" hidden></p>
         <div class="actions">
           <button id="download" class="primary" data-i18n="download">💾 PDF indir</button>
           <button id="print" class="primary" data-i18n="print">🖨️ Yazdır (kaydetmeden)</button>
@@ -163,6 +186,18 @@
         </div>
       </main>
     </div>
+
+    <div id="confirmModal" class="modal-backdrop" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+        <h2 id="confirmTitle" data-i18n="closeDocTitle">Belge kapatılsın mı?</h2>
+        <p id="confirmText" data-i18n="closeDocText">Menüye dönünce açık belge ve yapılan değişiklikler kapatılır.</p>
+        <div class="modal-actions">
+          <button type="button" id="confirmCancel" data-i18n="cancel">Vazgeç</button>
+          <button type="button" id="confirmOk" class="danger" data-i18n="closeDocOk">Belgeyi kapat</button>
+        </div>
+      </div>
+    </div>
+    <div id="pinchBadge" class="pinch-badge" hidden></div>
 
     <footer>
       <a class="telegram" href="https://t.me/yeb_dbm" target="_blank" rel="noopener noreferrer">💬 <span data-i18n="telegram">Telegram’dan takip et</span></a>

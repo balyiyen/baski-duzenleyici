@@ -14,7 +14,8 @@ if (!fs.existsSync(srcExe)) { console.error('Önce npm.cmd run build:exe'); proc
 const rel = await (await fetch('https://api.github.com/repos/balyiyen/baski-duzenleyici/releases/latest', {
   headers: { 'User-Agent': 'Baski-Duzenleyici-Test', Accept: 'application/vnd.github+json' },
 })).json();
-const asset = (rel.assets || []).find((a) => a.name === 'Baski-Duzenleyici.exe');
+const exeAssets = (rel.assets || []).filter((a) => /^Baski-Duzenleyici.*\.exe$/i.test(a.name || ''));
+const asset = exeAssets.find((a) => String(a.name).toLowerCase().includes(String(rel.tag_name || '').toLowerCase())) || exeAssets[0];
 if (!asset?.browser_download_url || !String(asset.digest || '').startsWith('sha256:')) {
   console.error('Son sürümde exe asset/SHA-256 bulunamadı'); process.exit(1);
 }

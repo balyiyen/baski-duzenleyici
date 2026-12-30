@@ -31,6 +31,9 @@ const state = {
 
 let nextUid = 1;
 let cropState = null;
+let appView = 'editor'; // Android: 'menu' | 'editor'; masaüstünde her zaman 'editor'
+let menuHistoryPushed = false;
+let confirmAction = null; // açık onay penceresi: { onConfirm, onCancel }
 const newId = () => `u${nextUid++}`;
 const round1 = (v) => Math.round(v * 10) / 10;
 const inTauri = typeof window !== 'undefined' && !!window.__TAURI_INTERNALS__;
@@ -276,6 +279,158 @@ async function initUpdateUi() {
   setInterval(() => { if (update.phase === 'idle' && !update.info?.hasUpdate) runUpdate({ manual: false }); }, 4 * 60 * 60 * 1000);
 }
 
+/* ---------- Android karşılama menüsü, geri tuşu ve onay penceresi ---------- */
+
+function applyView() {
+  if (!isAndroid()) return;
+  const isMenu = appView === 'menu';
+  $('menuView').hidden = !isMenu;
+  $('editorMain').hidden = isMenu;
+  $('backToMenu').hidden = isMenu;
+  document.documentElement.classList.toggle('view-menu', isMenu);
+  document.documentElement.classList.toggle('view-editor', !isMenu);
+  if (!isMenu) {
+    requestAnimationFrame(() => { if (appView === 'editor') renderPaper(); });
+  }
+}
+
+function pushEditorHistory() {
+  try {
+    window.history.pushState({ baskiView: 'editor' }, '');
+    menuHistoryPushed = true;
+  } catch {
+    menuHistoryPushed = false;
+  }
+}
+
+function enterEditor() {
+  if (!isAndroid() || appView === 'editor') return;
+  appView = 'editor';
+  applyView();
+  pushEditorHistory();
+  status('');
+}
+
+function resetDocumentState() {
+  cropState = null;
+  pinch = null;
+  touches.clear();
+  clearTimeout(pinchBadgeTimer);
+  $('pinchBadge').hidden = true;
+  state.items = [];
+  state.selectedId = null;
+  state.mode = 'separate';
+  state.basePaper = { w: 210, h: 297 };
+  state.preset = 'a4';
+  state.orient = 'portrait';
+  state.dpi = 300;
+  state.newScale = defaultScale();
+  state.lockAspect = true;
+  state.rotation = 0;
+  state.grid = { cols: 2, gapX: 5, gapY: 5, startX: 5, startY: 5 };
+  state.cutMarks = false;
+  state.zoomSetting = 'fit';
+  $('zoom').value = 'fit';
+  state.viewIndex = 0;
+  history.undo = [];
+  history.redo = [];
+  lastRecord = { key: null, t: 0 };
+  clearTimeout(statusTimer);
+  state.statusInfo = { key: '', vars: {}, err: false };
+
+  document.querySelectorAll('input[name=mode]').forEach((r) => { r.checked = r.value === 'separate'; });
+  document.querySelectorAll('input[name=orient]').forEach((r) => { r.checked = r.value === 'portrait'; });
+  $('paperW').value = 210;
+  $('paperH').value = 297;
+  $('dpi').value = '300';
+  $('lockAspect').checked = true;
+  $('cutMarks').checked = false;
+  $('gridSection').hidden = true;
+  $('copies').value = 1;
+  $('gapX').value = 5;
+  $('gapY').value = 5;
+  $('cols').value = 2;
+  $('startX').value = 5;
+  $('startY').value = 5;
+  renderPaperOptions();
+  $('paperPreset').value = 'a4';
+  renderStatus();
+  renderAll();
+}
+
+function openConfirmDialog({ titleKey, textKey, okKey, onConfirm, onCancel }) {
+  $('confirmTitle').dataset.i18n = titleKey;
+  $('confirmTitle').textContent = t(titleKey);
+  $('confirmText').dataset.i18n = textKey;
+  $('confirmText').textContent = t(textKey);
+  $('confirmOk').dataset.i18n = okKey;
+  $('confirmOk').textContent = t(okKey);
+  confirmAction = { onConfirm, onCancel };
+  $('confirmModal').hidden = false;
+}
+
+function closeConfirmDialog(run) {
+  const cur = confirmAction;
+  confirmAction = null;
+  $('confirmModal').hidden = true;
+  if (!cur) return;
+  if (run === 'confirm') cur.onConfirm?.();
+  else if (run === 'cancel') cur.onCancel?.();
+}
+
+function leaveEditorPrompt() {
+  openConfirmDialog({
+    titleKey: 'closeDocTitle',
+    textKey: 'closeDocText',
+    okKey: 'closeDocOk',
+    onConfirm: closeEditorToMenu,
+    onCancel: () => {},
+  });
+}
+
+function closeEditorToMenu() {
+  if (!isAndroid()) return;
+  closeConfirmDialog();
+  resetDocumentState();
+  appView = 'menu';
+  applyView();
+  if (menuHistoryPushed) {
+    menuHistoryPushed = false;
+    try { window.history.back(); } catch { /* yoksay */ }
+  }
+}
+
+function requestLeaveEditor() {
+  if (!isAndroid() || appView !== 'editor') return;
+  if (!state.items.length && !cropState) {
+    closeEditorToMenu();
+    return;
+  }
+  leaveEditorPrompt();
+}
+
+function onAndroidHistoryPop() {
+  if (!isAndroid()) return;
+  if (appView !== 'editor') {
+    menuHistoryPushed = false;
+    return;
+  }
+  // WebView geri tuşu (veya history.back) menü kaydına döndü.
+  menuHistoryPushed = false;
+  if (confirmAction) {
+    // Onay penceresi açıkken geri tuşu uygulamayı kapatmasın; pencere açık kalsın.
+    pushEditorHistory();
+    return;
+  }
+  if (!state.items.length && !cropState) {
+    closeEditorToMenu();
+    return;
+  }
+  // Onay sorarken geçmişi düzenleyici kaydına geri koy ki tekrar geri tuşu uygulamadan çıkmasın.
+  pushEditorHistory();
+  leaveEditorPrompt();
+}
+
 /* ---------- geri al / yinele ---------- */
 
 const history = { undo: [], redo: [] };
@@ -376,12 +531,24 @@ function syncCropControls() {
   $('cropReset').disabled = !it || active || !it.crop;
 }
 
+function syncPrintHint() {
+  const el = $('printHint');
+  if (!el) return;
+  const isLabel = state.preset.startsWith('label');
+  el.hidden = !isLabel;
+  if (!isLabel) return;
+  const p = paper();
+  el.textContent = t('printLabelHint', { w: p.w, h: p.h });
+  el.title = t('printHintTitle');
+}
+
 function syncControls() {
   syncPos();
   syncScaleControls();
   syncRotateButtons();
   updateTileInfo();
   syncCropControls();
+  syncPrintHint();
 }
 
 function revealItem(id) {
@@ -896,7 +1063,7 @@ function updateItemNodes(item) {
 }
 
 function startDrag(e, item, el) {
-  if (cropState) return;
+  if (cropState || pinch) return;
   if (e.button !== undefined && e.button !== 0) return;
   e.preventDefault();
   state.selectedId = item.id;
@@ -905,8 +1072,7 @@ function startDrag(e, item, el) {
   }
   renderFileList();
   syncControls();
-  recordHistory('drag-' + item.id);
-  drag = { item, sx: e.clientX, sy: e.clientY, ox: item.x, oy: item.y, el };
+  drag = { item, sx: e.clientX, sy: e.clientY, ox: item.x, oy: item.y, el, pointerId: e.pointerId, recorded: false };
   try { el.setPointerCapture(e.pointerId); } catch { /* yoksay */ }
   el.addEventListener('pointermove', onMove);
   el.addEventListener('pointerup', onUp);
@@ -915,6 +1081,10 @@ function startDrag(e, item, el) {
 
 function onMove(e) {
   if (!drag) return;
+  if (!drag.recorded) {
+    recordHistory('drag-' + drag.item.id);
+    drag.recorded = true;
+  }
   const p = paper();
   const rawX = drag.ox + (e.clientX - drag.sx) / state.zoom;
   const rawY = drag.oy + (e.clientY - drag.sy) / state.zoom;
@@ -933,16 +1103,207 @@ function onMove(e) {
   updateTileInfo();
 }
 
-function onUp(e) {
+function finishDrag() {
   if (!drag) return;
-  drag.el.removeEventListener('pointermove', onMove);
-  drag.el.removeEventListener('pointerup', onUp);
-  drag.el.removeEventListener('pointercancel', onUp);
-  try { drag.el.releasePointerCapture(e.pointerId); } catch { /* yoksay */ }
+  const { el, pointerId } = drag;
+  el.removeEventListener('pointermove', onMove);
+  el.removeEventListener('pointerup', onUp);
+  el.removeEventListener('pointercancel', onUp);
+  if (pointerId != null) { try { el.releasePointerCapture(pointerId); } catch { /* yoksay */ } }
   drag = null;
   clearGuides();
   lastRecord = { key: null, t: 0 };
   updateTileInfo();
+}
+
+function onUp() {
+  finishDrag();
+}
+
+/* ---------- iki parmakla orantılı büyütme (dokunmatik) ---------- */
+
+const touches = new Map(); // pointerId -> { x, y }
+let pinch = null;
+let pinchBadgeTimer = null;
+
+function paperPointFromClient(clientX, clientY) {
+  const rect = $('paper').getBoundingClientRect();
+  return { x: (clientX - rect.left) / state.zoom, y: (clientY - rect.top) / state.zoom };
+}
+
+function itemHitAtPaperPoint(pt) {
+  const pg = pages();
+  const list = pg[state.viewIndex] || [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const pl = list[i];
+    if (pt.x >= pl.x && pt.x <= pl.x + pl.w && pt.y >= pl.y && pt.y <= pl.y + pl.h) return pl;
+  }
+  return null;
+}
+
+function showPinchBadge(item) {
+  const badge = $('pinchBadge');
+  if (!badge || !item) return;
+  clearTimeout(pinchBadgeTimer);
+  const sc = item.scale || defaultScale();
+  const size = `${round1(item.w)} × ${round1(item.h)} mm`;
+  badge.textContent = sc.mode === 'percent' ? `${Math.round(sc.percent)}% • ${size}` : size;
+  badge.hidden = false;
+}
+
+function hidePinchBadge(delay = 500) {
+  const badge = $('pinchBadge');
+  if (!badge) return;
+  clearTimeout(pinchBadgeTimer);
+  pinchBadgeTimer = setTimeout(() => { badge.hidden = true; }, delay);
+}
+
+function beginPinch(idA, idB) {
+  const a = touches.get(idA);
+  const b = touches.get(idB);
+  if (!a || !b) return;
+  const d0 = Math.hypot(a.x - b.x, a.y - b.y);
+  if (d0 < 8) return;
+  const pt = paperPointFromClient((a.x + b.x) / 2, (a.y + b.y) / 2);
+  const hit = itemHitAtPaperPoint(pt);
+  const target = hit?.item || selected();
+  if (!target) return;
+  if (target.id !== state.selectedId) {
+    state.selectedId = target.id;
+    for (const n of $('paper').querySelectorAll('.item')) {
+      n.classList.toggle('sel', n.dataset.id === target.id);
+    }
+    renderFileList();
+    syncControls();
+  }
+  target.scale = target.scale || defaultScale();
+  let ax = target.x + target.w / 2;
+  let ay = target.y + target.h / 2;
+  let fx = 0.5;
+  let fy = 0.5;
+  if (hit) {
+    if ((hit.copy ?? 0) === 0) {
+      // İlk kopyada iki parmağın orta noktası sabit kalır.
+      ax = pt.x;
+      ay = pt.y;
+      fx = target.w ? Math.min(1, Math.max(0, (pt.x - target.x) / target.w)) : 0.5;
+      fy = target.h ? Math.min(1, Math.max(0, (pt.y - target.y) / target.h)) : 0.5;
+    } else {
+      // Çoğaltılmış kopyada ızgara başlangıcı sabit kalsın.
+      ax = target.x;
+      ay = target.y;
+      fx = 0;
+      fy = 0;
+    }
+  }
+  pinch = {
+    target,
+    ids: [idA, idB],
+    d0,
+    ax,
+    ay,
+    fx,
+    fy,
+    w0: target.w,
+    h0: target.h,
+    scale0: { ...target.scale },
+    moved: false,
+  };
+}
+
+function updatePinch() {
+  if (!pinch) return;
+  const a = touches.get(pinch.ids[0]);
+  const b = touches.get(pinch.ids[1]);
+  if (!a || !b) return;
+  const d = Math.hypot(a.x - b.x, a.y - b.y);
+  if (d < 4) return;
+  let f = d / pinch.d0;
+  const target = pinch.target;
+  const sc = target.scale;
+  const s0 = pinch.scale0;
+  if (s0.mode === 'percent') {
+    const base = Number(s0.percent) || 100;
+    const pct = Math.min(1000, Math.max(1, base * f));
+    f = pct / base;
+    if (!pinch.moved && Math.abs(f - 1) < 0.02) return;
+    if (!pinch.moved) {
+      recordHistory('pinch-' + target.id);
+      pinch.moved = true;
+    }
+    sc.percent = round1(pct);
+  } else {
+    const fMin = Math.max(2 / Math.max(0.1, pinch.w0), 2 / Math.max(0.1, pinch.h0));
+    const fMax = Math.min(2000 / Math.max(0.1, pinch.w0), 2000 / Math.max(0.1, pinch.h0));
+    f = Math.min(Math.max(f, fMin), Math.max(fMin, fMax));
+    if (!pinch.moved && Math.abs(f - 1) < 0.02) return;
+    if (!pinch.moved) {
+      recordHistory('pinch-' + target.id);
+      pinch.moved = true;
+      if (s0.mode !== 'manual') sc.mode = 'manual';
+    }
+    sc.manualW = round1(Math.max(0.1, pinch.w0 * f));
+    sc.manualH = round1(Math.max(0.1, pinch.h0 * f));
+  }
+  const p = paper();
+  const sz = computeSize(target, p);
+  target.w = sz.w;
+  target.h = sz.h;
+  target.x = round1(pinch.ax - pinch.fx * sz.w);
+  target.y = round1(pinch.ay - pinch.fy * sz.h);
+  clampItem(target, p);
+  updateItemNodes(target);
+  syncScaleControls();
+  syncPos();
+  updateTileInfo();
+  showPinchBadge(target);
+}
+
+function finishPinch() {
+  if (!pinch) return;
+  const moved = pinch.moved;
+  pinch = null;
+  lastRecord = { key: null, t: 0 };
+  if (moved) {
+    renderAll();
+    updateHistoryButtons();
+  }
+  hidePinchBadge(500);
+}
+
+function onPaperPointerDown(e) {
+  if (!isAndroid() || e.pointerType !== 'touch' || cropState || confirmAction) return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch) {
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+  if (touches.size === 2) {
+    finishDrag(); // tek parmak sürüklemeyi bırak
+    e.preventDefault();
+    e.stopPropagation();
+    const ids = [...touches.keys()];
+    beginPinch(ids[0], ids[1]);
+  } else if (touches.size > 2) {
+    e.preventDefault();
+    e.stopPropagation();
+  }
+}
+
+function onDocPointerMove(e) {
+  if (!touches.has(e.pointerId)) return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && pinch.ids.includes(e.pointerId)) {
+    e.preventDefault();
+    updatePinch();
+  }
+}
+
+function onDocPointerUp(e) {
+  if (!touches.has(e.pointerId)) return;
+  touches.delete(e.pointerId);
+  if (pinch && pinch.ids.includes(e.pointerId)) finishPinch();
 }
 
 /* ---------- dosya ekleme / yeniden çözünürlük ---------- */
@@ -968,6 +1329,7 @@ async function addFiles(fileList) {
     if (!state.selectedId) state.selectedId = newItems[0].id;
     recalc();
     if (state.mode === 'combine') applyGrid(state.items, state.grid);
+    if (isAndroid() && appView === 'menu') enterEditor();
     renderAll();
     makeThumbs();
     status('added', { n: newItems.length });
@@ -1103,6 +1465,14 @@ async function init() {
     $('dropHint').dataset.i18n = 'dropHintMobile';
     $('cropHint').dataset.i18n = 'cropHintMobile';
     $('dragHint').dataset.i18n = 'dragHintMobile';
+    // Güncelleme kutusu karşılama menüsünde; durum mesajı altta yüzen bildirim olarak kökte.
+    $('menuUpdateSlot').appendChild($('updateBox'));
+    const footerEl = document.querySelector('footer');
+    footerEl.parentNode.insertBefore($('status'), footerEl);
+    appView = 'menu';
+    applyView();
+    $('menuPick').addEventListener('click', () => $('file').click());
+    $('backToMenu').addEventListener('click', requestLeaveEditor);
   }
   initLang();
   renderPaperOptions();
@@ -1331,7 +1701,19 @@ async function init() {
   $('undo').addEventListener('click', undo);
   $('redo').addEventListener('click', redo);
 
+  $('confirmCancel').addEventListener('click', () => closeConfirmDialog('cancel'));
+  $('confirmOk').addEventListener('click', () => closeConfirmDialog('confirm'));
+  window.addEventListener('popstate', onAndroidHistoryPop);
+  $('paperWrap').addEventListener('pointerdown', onPaperPointerDown, { capture: true, passive: false });
+  window.addEventListener('pointermove', onDocPointerMove, { capture: true, passive: false });
+  window.addEventListener('pointerup', onDocPointerUp, true);
+  window.addEventListener('pointercancel', onDocPointerUp, true);
+
   document.addEventListener('keydown', (e) => {
+    if (confirmAction) {
+      if (e.key === 'Escape') { e.preventDefault(); closeConfirmDialog('cancel'); }
+      return;
+    }
     const tag = (e.target.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'select' || tag === 'textarea' || e.target.isContentEditable;
     if (cropState) {
