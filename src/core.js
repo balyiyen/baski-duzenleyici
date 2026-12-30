@@ -2,6 +2,37 @@ import { PDFDocument, rgb } from 'pdf-lib';
 
 export const PT_PER_MM = 72 / 25.4;
 
+/** Metin öğeleri için yazı tipi yığını (önizleme, yazdırma ve PDF aynı olsun). */
+export const TEXT_FONT = "system-ui, -apple-system, 'Segoe UI', sans-serif";
+
+export function safeColor(color) {
+  const c = String(color ?? '').trim();
+  return /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(c) ? c : '#000000';
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
+}
+
+/**
+ * Metin öğesinin yerleşim hesabı: dış kutu p.w × p.h (döndürülmüş son ölçü),
+ * iç metin kutusu döndürmeden önce preW × preH. natW/natH metnin 100% doğal kutusu.
+ */
+export function textLayout(item, p) {
+  const rot = normRotation(item.rotation);
+  const swap = rot === 90 || rot === 270;
+  const preW = swap ? p.h : p.w;
+  const preH = swap ? p.w : p.h;
+  const baseW = Math.max(0.1, Number(item.natW) || 10);
+  const baseH = Math.max(0.1, Number(item.natH) || 5);
+  const factor = Math.min(preW / baseW, preH / baseH);
+  const fontSize = Math.max(0.1, Number(item.fontSize) || 14);
+  const fontMm = fontSize * 25.4 / 72 * factor;
+  return { rot, swap, preW, preH, baseW, baseH, factor, fontMm };
+}
+
 export const PAPER_PRESETS = [
   { id: 'a4', name: 'A4', en: 'A4', w: 210, h: 297 },
   { id: 'a5', name: 'A5', en: 'A5', w: 148, h: 210 },
@@ -220,7 +251,23 @@ export async function buildPdf({ items, paper, mode = 'separate', grid = {}, cut
   return await pdf.save();
 }
 
+function printTextHtml(p, cutMarks) {
+  const item = p.item;
+  const { rot, preW, preH, fontMm } = textLayout(item, p);
+  const align = ['left', 'center', 'right'].includes(item.align) ? item.align : 'left';
+  const viewStyle = `position:absolute;left:50%;top:50%;width:${preW}mm;height:${preH}mm;` +
+    `transform:translate(-50%,-50%) rotate(${rot}deg);display:flex;flex-direction:column;justify-content:center;overflow:visible;`;
+  const textStyle = `width:100%;font-family:${TEXT_FONT};font-size:${Number(fontMm.toFixed(3))}mm;line-height:1.2;` +
+    `font-weight:${item.bold ? 700 : 400};font-style:${item.italic ? 'italic' : 'normal'};` +
+    `color:${safeColor(item.color)};text-align:${align};white-space:pre;`;
+  return `<div class="item" style="left:${p.x}mm;top:${p.y}mm;width:${p.w}mm;height:${p.h}mm">` +
+    `<div style="${viewStyle}"><div style="${textStyle}">${escapeHtml(item.text)}</div></div>` +
+    (cutMarks ? '<span class="cutline"></span>' : '') +
+    '</div>';
+}
+
 function printItemHtml(p, cutMarks) {
+  if (p.item.type === 'text') return printTextHtml(p, cutMarks);
   const rot = normRotation(p.item.rotation);
   const src = p.item.baseDataUrl || p.item.dataUrl;
   const swap = rot === 90 || rot === 270;

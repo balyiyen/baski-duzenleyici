@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import {
   PAPER_PRESETS, computeSize, applyGrid, clampItem, defaultScale,
   layoutPages, tilePlacements, buildPdf, printHtml, normRotation, naturalSize,
-  normalizeCrop, isFullCrop, FULL_CROP,
+  normalizeCrop, isFullCrop, FULL_CROP, TEXT_FONT, safeColor, textLayout,
 } from './core.js';
 import { filesToItems, outputDataUrl, thumbnail } from './importer.js';
 import { getLang, t, initLang, onLangChange } from './i18n.js';
@@ -31,6 +31,7 @@ const state = {
 
 let nextUid = 1;
 let cropState = null;
+let textPlacement = false; // "Metin ekle" sonrası sayfaya dokunma bekleniyor
 let appView = 'editor'; // Android: 'menu' | 'editor'; masaüstünde her zaman 'editor'
 let menuHistoryPushed = false;
 let confirmAction = null; // açık onay penceresi: { onConfirm, onCancel }
@@ -100,6 +101,67 @@ function recalc() {
     it.h = sz.h;
     clampItem(it, p);
   }
+}
+
+/* ---------- metin öğeleri ---------- */
+
+let measureCtx = null;
+
+/** Yazı tipi/boyut/içerik değişince metnin 100% doğal kutu ölçüsünü (mm) hesaplar. */
+function updateTextMetrics(item) {
+  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+  const fontSize = Math.max(1, Number(item.fontSize) || 14);
+  const fsPx = fontSize * 96 / 72; // pt -> CSS px (96 dpi)
+  measureCtx.font = `${item.italic ? 'italic ' : ''}${item.bold ? '700 ' : '400 '}${fsPx}px ${TEXT_FONT}`;
+  const lines = String(item.text ?? '').split('\n');
+  let maxW = 0;
+  for (const line of lines) maxW = Math.max(maxW, measureCtx.measureText(line || ' ').width);
+  const mmPerPx = 25.4 / 96;
+  item.natW = Math.max(0.1, Math.round(maxW * mmPerPx * 100) / 100);
+  item.natH = Math.max(0.1, Math.round(lines.length * fsPx * 1.2 * mmPerPx * 100) / 100);
+  return item;
+}
+
+function updateTextItem(item) {
+  updateTextMetrics(item);
+  const first = String(item.text ?? '').split('\n').map((s) => s.trim()).find(Boolean) || '';
+  item.name = first ? (first.length > 40 ? first.slice(0, 40) + '…' : first) : t('textItemName');
+  recalc();
+  clampItem(item, paper());
+}
+
+/** Metni PDF için saydam zeminli PNG'ye (döndürülmüş son yönelimde) çizer. */
+function renderTextPng(item, wMm, hMm) {
+  const { rot, preW, fontMm } = textLayout(item, { w: wMm, h: hMm });
+  const maxSide = 4096;
+  let pxPerMm = 600 / 25.4;
+  pxPerMm = Math.min(pxPerMm, maxSide / Math.max(wMm, hMm, 0.1));
+  const cw = Math.max(1, Math.ceil(wMm * pxPerMm));
+  const ch = Math.max(1, Math.ceil(hMm * pxPerMm));
+  const canvas = document.createElement('canvas');
+  canvas.width = cw;
+  canvas.height = ch;
+  const ctx = canvas.getContext('2d');
+  ctx.save();
+  ctx.translate(cw / 2, ch / 2);
+  ctx.rotate(rot * Math.PI / 180);
+  const pw = (preW || 1) * pxPerMm;
+  const fsPx = Math.max(1, fontMm * pxPerMm);
+  ctx.font = `${item.italic ? 'italic ' : ''}${item.bold ? '700 ' : '400 '}${fsPx}px ${TEXT_FONT}`;
+  ctx.fillStyle = safeColor(item.color);
+  ctx.textBaseline = 'middle';
+  const align = ['left', 'center', 'right'].includes(item.align) ? item.align : 'left';
+  ctx.textAlign = align;
+  const tx = align === 'center' ? 0 : align === 'right' ? pw / 2 : -pw / 2;
+  const lines = String(item.text ?? '').split('\n');
+  const lineH = fsPx * 1.2;
+  const totalH = lines.length * lineH;
+  const startY = -totalH / 2 + lineH / 2;
+  for (let i = 0; i < lines.length; i++) {
+    ctx.fillText(lines[i], tx, startY + i * lineH);
+  }
+  ctx.restore();
+  return canvas.toDataURL('image/png');
 }
 
 /* ---------- durum mesajı ---------- */
@@ -311,8 +373,21 @@ function enterEditor() {
   status('');
 }
 
+function setTextPlacement(on) {
+  textPlacement = !!on;
+  const paperEl = $('paper');
+  if (paperEl) paperEl.classList.toggle('placing', textPlacement);
+  if (textPlacement) {
+    status(isAndroid() ? 'textPlaceHintMobile' : 'textPlaceHint');
+  } else if (state.statusInfo.key === 'textPlaceHint' || state.statusInfo.key === 'textPlaceHintMobile') {
+    status('');
+  }
+  syncTextControls();
+}
+
 function resetDocumentState() {
   cropState = null;
+  setTextPlacement(false);
   pinch = null;
   touches.clear();
   clearTimeout(pinchBadgeTimer);
@@ -402,6 +477,7 @@ function closeEditorToMenu() {
 
 function requestLeaveEditor() {
   if (!isAndroid() || appView !== 'editor') return;
+  if (textPlacement) setTextPlacement(false);
   if (!state.items.length && !cropState) {
     closeEditorToMenu();
     return;
@@ -420,6 +496,12 @@ function onAndroidHistoryPop() {
   if (confirmAction) {
     // Onay penceresi açıkken geri tuşu uygulamayı kapatmasın; pencere açık kalsın.
     pushEditorHistory();
+    return;
+  }
+  if (textPlacement) {
+    // Metin yerleştirme modunda geri tuşu önce yerleştirmeyi iptal eder.
+    pushEditorHistory();
+    setTextPlacement(false);
     return;
   }
   if (!state.items.length && !cropState) {
@@ -524,11 +606,49 @@ function updateTileInfo() {
 
 function syncCropControls() {
   const it = selected();
+  const isText = it?.type === 'text';
   const active = !!cropState;
+  $('cropSection').hidden = isText;
   $('cropActions').hidden = active;
   $('cropEditActions').hidden = !active;
-  $('cropStart').disabled = !it || active;
-  $('cropReset').disabled = !it || active || !it.crop;
+  $('cropStart').disabled = !it || active || isText;
+  $('cropReset').disabled = !it || active || isText || !it.crop;
+}
+
+function syncTextControls() {
+  const it = selected();
+  const isText = it?.type === 'text';
+  const addBtn = $('addText');
+  if (addBtn) {
+    addBtn.classList.toggle('active', textPlacement);
+    addBtn.setAttribute('aria-pressed', String(textPlacement));
+  }
+  const hint = $('textPlaceHint');
+  if (hint) {
+    hint.hidden = !textPlacement;
+    if (textPlacement) {
+      const key = isAndroid() ? 'textPlaceHintMobile' : 'textPlaceHint';
+      hint.dataset.i18n = key;
+      hint.textContent = t(key);
+    }
+  }
+  const box = $('textControls');
+  if (!box) return;
+  box.hidden = !isText;
+  if (!isText) return;
+  const ta = $('textContent');
+  const text = it.text ?? '';
+  if (ta.value !== text) ta.value = text;
+  const sizeStr = String(it.fontSize ?? 14);
+  if ($('textSize').value !== sizeStr) $('textSize').value = sizeStr;
+  const color = safeColor(it.color);
+  if ($('textColor').value.toLowerCase() !== color.toLowerCase()) $('textColor').value = color;
+  $('textBold').classList.toggle('active', !!it.bold);
+  $('textBold').setAttribute('aria-pressed', String(!!it.bold));
+  $('textItalic').classList.toggle('active', !!it.italic);
+  $('textItalic').setAttribute('aria-pressed', String(!!it.italic));
+  const align = ['left', 'center', 'right'].includes(it.align) ? it.align : 'left';
+  if ($('textAlign').value !== align) $('textAlign').value = align;
 }
 
 function syncPrintHint() {
@@ -548,6 +668,7 @@ function syncControls() {
   syncRotateButtons();
   updateTileInfo();
   syncCropControls();
+  syncTextControls();
   syncPrintHint();
 }
 
@@ -589,9 +710,16 @@ function renderFileList() {
   for (const it of state.items) {
     const row = document.createElement('div');
     row.className = 'file-item' + (it.id === state.selectedId ? ' sel' : '');
-    const img = document.createElement('img');
-    img.alt = '';
-    if (it.thumb) img.src = it.thumb;
+    let img;
+    if (it.type === 'text') {
+      img = document.createElement('span');
+      img.className = 't-ico';
+      img.textContent = 'T';
+    } else {
+      img = document.createElement('img');
+      img.alt = '';
+      if (it.thumb) img.src = it.thumb;
+    }
     const nm = document.createElement('span');
     nm.className = 'nm';
     nm.title = it.name;
@@ -624,6 +752,7 @@ function renderFileList() {
 async function makeThumbs() {
   let changed = false;
   for (const it of state.items) {
+    if (it.type === 'text') continue;
     if (!it.thumb) {
       try { it.thumb = await thumbnail(it); changed = true; } catch { /* yoksay */ }
     }
@@ -738,6 +867,25 @@ function itemImg(item, pl) {
   img.style.cssText = `position:absolute;display:block;max-width:none;pointer-events:none;user-select:none;` +
     `width:${100 / c.w}%;height:${100 / c.h}%;left:${-c.x * 100 / c.w}%;top:${-c.y * 100 / c.h}%;`;
   wrap.appendChild(img);
+  return wrap;
+}
+
+function itemTextView(item, pl) {
+  const { rot, preW, preH, fontMm } = textLayout(item, pl);
+  const z = state.zoom;
+  const align = ['left', 'center', 'right'].includes(item.align) ? item.align : 'left';
+  const wrap = document.createElement('div');
+  wrap.className = 'text-view';
+  wrap.style.cssText = `position:absolute;left:50%;top:50%;width:${preW * z}px;height:${preH * z}px;` +
+    `transform:translate(-50%,-50%) rotate(${rot}deg);display:flex;flex-direction:column;` +
+    `justify-content:center;overflow:visible;pointer-events:none;`;
+  const lines = document.createElement('div');
+  lines.className = 'text-lines';
+  lines.style.cssText = `width:100%;font-family:${TEXT_FONT};font-size:${fontMm}mm;line-height:1.2;` +
+    `font-weight:${item.bold ? 700 : 400};font-style:${item.italic ? 'italic' : 'normal'};` +
+    `color:${safeColor(item.color)};text-align:${align};white-space:pre;user-select:none;`;
+  lines.textContent = item.text ?? '';
+  wrap.appendChild(lines);
   return wrap;
 }
 
@@ -878,7 +1026,7 @@ function changeCrop(item, newCrop) {
 
 function startCrop() {
   const it = selected();
-  if (!it) return status('selectOne', {}, true);
+  if (!it || it.type === 'text') return status('selectOne', {}, true);
   cropState = { itemId: it.id, sel: { ...normalizeCrop(it.crop) } };
   revealSelected();
   renderPaper();
@@ -960,12 +1108,13 @@ function renderPaper() {
         continue;
       }
     }
+    const isText = pl.item.type === 'text';
     const d = document.createElement('div');
-    d.className = 'item' + (pl.item.id === state.selectedId ? ' sel' : '');
+    d.className = 'item' + (isText ? ' text-item' : '') + (pl.item.id === state.selectedId ? ' sel' : '');
     d.dataset.id = pl.item.id;
     d.dataset.copy = String(pl.copy ?? 0);
     applyPlacementStyle(d, pl);
-    d.appendChild(itemImg(pl.item, pl));
+    d.appendChild(isText ? itemTextView(pl.item, pl) : itemImg(pl.item, pl));
     if (state.cutMarks) {
       const c = document.createElement('div');
       c.className = 'cutline';
@@ -1272,6 +1421,14 @@ function finishPinch() {
 }
 
 function onPaperPointerDown(e) {
+  if (textPlacement && !cropState && !confirmAction) {
+    if ((e.button === undefined || e.button === 0) && $('paper').contains(e.target)) {
+      e.preventDefault();
+      e.stopPropagation();
+      addTextAt(paperPointFromClient(e.clientX, e.clientY));
+      return;
+    }
+  }
   if (!isAndroid() || e.pointerType !== 'touch' || cropState || confirmAction) return;
   touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pinch) {
@@ -1304,6 +1461,55 @@ function onDocPointerUp(e) {
   if (!touches.has(e.pointerId)) return;
   touches.delete(e.pointerId);
   if (pinch && pinch.ids.includes(e.pointerId)) finishPinch();
+}
+
+/* ---------- metin ekleme ---------- */
+
+function activeText() {
+  const it = selected();
+  return it && it.type === 'text' ? it : null;
+}
+
+function addTextAt(pt) {
+  const p = paper();
+  cropState = null;
+  recordHistory('textAdd');
+  const item = {
+    id: newId(),
+    type: 'text',
+    name: t('textItemName'),
+    text: t('defaultText'),
+    fontSize: 14,
+    bold: false,
+    italic: false,
+    color: '#000000',
+    align: 'left',
+    rotation: 0,
+    copies: 1,
+    crop: null,
+    scale: defaultScale(),
+    x: 0,
+    y: 0,
+    w: 0,
+    h: 0,
+    _out: null,
+  };
+  updateTextMetrics(item);
+  const sz = computeSize(item, p);
+  item.w = sz.w;
+  item.h = sz.h;
+  item.x = round1(Math.min(Math.max(0, pt.x - item.w / 2), Math.max(0, p.w - item.w)));
+  item.y = round1(Math.min(Math.max(0, pt.y - item.h / 2), Math.max(0, p.h - item.h)));
+  state.items.push(item);
+  state.selectedId = item.id;
+  setTextPlacement(false);
+  revealSelected();
+  renderAll();
+  status('textAdded');
+  if (!isAndroid()) {
+    const ta = $('textContent');
+    if (ta) { ta.focus(); ta.select(); }
+  }
 }
 
 /* ---------- dosya ekleme / yeniden çözünürlük ---------- */
@@ -1436,7 +1642,10 @@ function applyScaleChange() {
 async function createPdfBytes() {
   const exportItems = [];
   for (const it of state.items) {
-    exportItems.push({ ...it, dataUrl: await outputDataUrl(it) });
+    const dataUrl = it.type === 'text'
+      ? renderTextPng(it, it.w, it.h)
+      : await outputDataUrl(it);
+    exportItems.push({ ...it, dataUrl });
   }
   return buildPdf({
     items: exportItems,
@@ -1490,6 +1699,80 @@ async function init() {
   $('file').addEventListener('change', (e) => {
     addFiles(e.target.files);
     e.target.value = '';
+  });
+
+  $('addText').addEventListener('click', () => setTextPlacement(!textPlacement));
+  $('textContent').addEventListener('input', () => {
+    const it = activeText();
+    if (!it) return;
+    recordHistory('text-' + it.id);
+    it.text = $('textContent').value;
+    updateTextItem(it);
+    renderPaper();
+    renderFileList();
+    syncPos();
+    updateTileInfo();
+  });
+  $('textSize').addEventListener('input', () => {
+    const it = activeText();
+    if (!it) return;
+    const raw = Number($('textSize').value);
+    if (!Number.isFinite(raw) || raw <= 0) return;
+    recordHistory('textSize-' + it.id);
+    it.fontSize = Math.min(400, Math.max(4, raw));
+    updateTextItem(it);
+    renderPaper();
+    renderFileList();
+    syncPos();
+    updateTileInfo();
+  });
+  $('textSize').addEventListener('change', () => {
+    const it = activeText();
+    if (it) $('textSize').value = it.fontSize;
+  });
+  $('textColor').addEventListener('input', () => {
+    const it = activeText();
+    if (!it) return;
+    recordHistory('textColor-' + it.id);
+    it.color = safeColor($('textColor').value);
+    renderPaper();
+  });
+  $('textBold').addEventListener('click', () => {
+    const it = activeText();
+    if (!it) return;
+    recordHistory('textBold-' + it.id);
+    it.bold = !it.bold;
+    updateTextItem(it);
+    syncTextControls();
+    renderPaper();
+    renderFileList();
+    syncPos();
+    updateTileInfo();
+  });
+  $('textItalic').addEventListener('click', () => {
+    const it = activeText();
+    if (!it) return;
+    recordHistory('textItalic-' + it.id);
+    it.italic = !it.italic;
+    updateTextItem(it);
+    syncTextControls();
+    renderPaper();
+    renderFileList();
+    syncPos();
+    updateTileInfo();
+  });
+  $('textAlign').addEventListener('change', () => {
+    const it = activeText();
+    if (!it) return;
+    recordHistory('textAlign-' + it.id);
+    it.align = ['left', 'center', 'right'].includes($('textAlign').value) ? $('textAlign').value : 'left';
+    renderPaper();
+  });
+  $('textDelete').addEventListener('click', () => {
+    const it = activeText();
+    if (!it) return;
+    removeItem(it.id);
+    status('textDeleted');
   });
 
   document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', () => {
@@ -1716,6 +1999,11 @@ async function init() {
     }
     const tag = (e.target.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'select' || tag === 'textarea' || e.target.isContentEditable;
+    if (textPlacement && e.key === 'Escape') {
+      e.preventDefault();
+      setTextPlacement(false);
+      return;
+    }
     if (cropState) {
       if (e.key === 'Escape') { e.preventDefault(); cancelCrop(); return; }
       if (e.key === 'Enter') { e.preventDefault(); applyCrop(); return; }

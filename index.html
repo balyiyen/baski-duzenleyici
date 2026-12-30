@@ -54,6 +54,31 @@
 
         <div id="fileList" class="file-list"></div>
 
+        <section id="textSection">
+          <h2 data-i18n="textSection">Metin</h2>
+          <button type="button" id="addText" class="wide" data-i18n="addText" aria-pressed="false">➕ Metin ekle</button>
+          <p class="hint small" id="textPlaceHint" hidden></p>
+          <div id="textControls" hidden>
+            <label><span data-i18n="textContent">Metin</span><textarea id="textContent" rows="2" spellcheck="false"></textarea></label>
+            <div class="grid2">
+              <label><span data-i18n="textSize">Yazı boyutu (pt)</span><input type="number" id="textSize" min="4" max="400" step="1" value="14"></label>
+              <label><span data-i18n="textColor">Renk</span><input type="color" id="textColor" value="#000000"></label>
+            </div>
+            <div class="row text-row">
+              <div class="seg text-style-seg">
+                <button type="button" id="textBold" class="toggle-bold" data-i18n-title="textBold" title="Kalın" aria-pressed="false">B</button>
+                <button type="button" id="textItalic" class="toggle-italic" data-i18n-title="textItalic" title="İtalik" aria-pressed="false">I</button>
+              </div>
+              <select id="textAlign" data-i18n-title="textAlign" title="Hizalama">
+                <option value="left" data-i18n="alignLeft">Sol</option>
+                <option value="center" data-i18n="alignCenter">Orta</option>
+                <option value="right" data-i18n="alignRight">Sağ</option>
+              </select>
+            </div>
+            <button type="button" id="textDelete" class="wide danger-outline" data-i18n="textDelete">🗑 Metni sil</button>
+          </div>
+        </section>
+
         <section>
           <h2 data-i18n="layout">Düzen</h2>
           <label class="row"><input type="radio" name="mode" value="separate" checked> <span data-i18n="modeSeparate">Her dosya ayrı sayfa</span></label>

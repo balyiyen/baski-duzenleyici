@@ -89,7 +89,32 @@ const cropHtml = printHtml({
 });
 assert(cropHtml.includes('width:200%') && cropHtml.includes('left:-20%'), 'yazdırma HTML kırpma konumu hatalı');
 
+// 8) Metin öğesi: yazdırma HTML'i, kaçış, biçim, ölçek, döndürme ve PDF
+const textItem = {
+  type: 'text', text: 'Merhaba <dünya> & "test"', x: 5, y: 5, w: 50, h: 20,
+  natW: 25, natH: 10, fontSize: 24, bold: true, italic: true, color: '#ff0000',
+  align: 'center', rotation: 0, copies: 1,
+};
+const textHtml = printHtml({ items: [textItem], paper: a4, mode: 'separate' });
+assert(textHtml.includes('Merhaba &lt;dünya&gt; &amp; &quot;test&quot;'), 'metin HTML kaçışı hatalı');
+assert(textHtml.includes('font-weight:700') && textHtml.includes('font-style:italic'), 'metin kalın/italik hatalı');
+assert(textHtml.includes('color:#ff0000') && textHtml.includes('text-align:center'), 'metin renk/hizalama hatalı');
+assert(textHtml.includes(`font-size:${Number((24 * 25.4 / 72 * 2).toFixed(3))}mm`), 'metin punto ölçeği hatalı');
+const textRot = { ...textItem, rotation: 90, x: 0, y: 0, w: 10, h: 20, natW: 20, natH: 10, fontSize: 12 };
+const rotHtml = printHtml({ items: [textRot], paper: a4, mode: 'separate' });
+assert(rotHtml.includes('rotate(90deg)') && rotHtml.includes('width:20mm;height:10mm'), 'döndürülmüş metin kutusu hatalı');
+const badColor = printHtml({ items: [{ ...textItem, color: 'red;background:url(x)' }], paper: a4, mode: 'separate' });
+assert(badColor.includes('color:#000000'), 'geçersiz metin rengi engellenmedi');
+const textPdf = await buildPdf({
+  items: [{ ...textItem, dataUrl }],
+  paper: a4,
+  mode: 'separate',
+});
+fs.writeFileSync(path.join(here, 'out_text.pdf'), textPdf);
+assert(textPdf.length > 1000 && Buffer.from(textPdf).subarray(0, 5).toString('latin1') === '%PDF-', 'metinli PDF üretilemedi');
+
 console.log('ayri_sayfa:', sep.length, 'bayt');
 console.log('tek_sayfa :', comb.length, 'bayt');
 console.log('kopyali   :', tilePdf.length, 'bayt');
+console.log('metinli   :', textPdf.length, 'bayt');
 if (!process.exitCode) console.log('Tüm çekirdek testleri geçti.');

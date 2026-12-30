@@ -355,7 +355,7 @@ async fn check_update() -> Result<UpdateInfo, String> {
         for a in assets {
             let Some(name) = a.get("name").and_then(|v| v.as_str()) else { continue };
             let lower = name.to_ascii_lowercase();
-            // Sürüm etiketli ad (ör. Baski-Duzenleyici-v0.6.0.exe) tercih edilir;
+            // Sürüm etiketli ad (ör. Baski-Duzenleyici-vX.Y.Z.exe) tercih edilir;
             // eski sürümlerin beklediği adsız ad (Baski-Duzenleyici.exe) yedek kalır.
             if !(lower.starts_with("baski-duzenleyici") && lower.ends_with(".exe")) {
                 continue;

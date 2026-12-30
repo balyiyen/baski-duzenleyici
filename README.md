@@ -9,13 +9,13 @@
 <p align="center"><i>Kağıda yerleştir, yazdır.</i></p>
 
 <p align="center">
-  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.6.0/Baski-Duzenleyici-v0.6.0.exe"><img alt="Windows .EXE indir" src="https://img.shields.io/badge/indir-.EXE-2f66d8?style=for-the-badge"></a>
-  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.6.0/Baski-Duzenleyici-v0.6.0.apk"><img alt="Android .APK indir" src="https://img.shields.io/badge/indir-.APK-3ddc84?style=for-the-badge"></a>
+  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.exe"><img alt="Windows .EXE indir" src="https://img.shields.io/badge/indir-.EXE-2f66d8?style=for-the-badge"></a>
+  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.apk"><img alt="Android .APK indir" src="https://img.shields.io/badge/indir-.APK-3ddc84?style=for-the-badge"></a>
 </p>
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
 
-PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; sonucu PDF olarak indiren ya da doğrudan yazdıran basit bir araç. Kargo etiketi, davetiye, sticker — ne basacaksan önce yerini görürsün.
+PDF, JPG ve PNG dosyalarını ve **metinleri** kağıt üzerinde istediğin yere yerleştiren; sonucu PDF olarak indiren ya da doğrudan yazdıran basit bir araç. Kargo etiketi, davetiye, sticker — ne basacaksan önce yerini görürsün.
 
 <p align="center"><img src="docs/ekran.png" alt="Arayüz" width="92%"></p>
 
@@ -23,6 +23,7 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 
 - Dosyayı sayfaya **milimetre hassasiyetiyle** yerleştirir; fareyle sürükleyebilir, cetvelden bakabilir veya koordinat yazabilirsin.
 - **Kenarlara ve diğer öğelere yapışma**, ok tuşlarıyla 0,5 mm ince kaydırma, geri al/yinele.
+- Boş sayfaya bile **metin ekleyebilirsin**: dosya yüklemeden sayfaya dokun/tıkla, yaz; boyut, kalın/italik, renk ve hizalamayı ayarla, taşı, döndür, çoğalt, sil. Metinler PDF'e ve yazdırmaya dahildir.
 - Fotoğrafın veya belgenin istemediğin kenarlarını önizlemede **kırparsın**; kırpma geri alınabilir ve baskı ölçeği korunur.
 - Bir etiketi istediğin kadar **çoğaltıp sayfaya dizer** (döşeme); sığmayanlar sonraki sayfalara taşar. İstersen **kesim çizgileri** eklenir.
 - Baskı öncesi **gerçek kağıt önizlemesi** gösterir; boşa kağıt harcamazsın.
@@ -33,13 +34,13 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 
 ## Kurulum
 
-> **Kurulum gerekmez.** Windows'ta [`Baski-Duzenleyici-v0.6.0.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.6.0/Baski-Duzenleyici-v0.6.0.exe) dosyasını indirip çift tıkla; kendi penceresinde açılır. WebView2 çalışma zamanı yoksa ilk açılışta arka planda otomatik indirilip kurulur, başka bir şey yapman gerekmez. Node.js gerekmez.
+> **Kurulum gerekmez.** Windows'ta [`Baski-Duzenleyici-v0.7.0.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.exe) dosyasını indirip çift tıkla; kendi penceresinde açılır. WebView2 çalışma zamanı yoksa ilk açılışta arka planda otomatik indirilip kurulur, başka bir şey yapman gerekmez. Node.js gerekmez.
 
 İmzasız bir exe olduğu için Windows SmartScreen "Windows kişisel bilgisayarınızı korudu" derse **Daha fazla bilgi → Yine de çalıştır** de.
 
-**Android:** [`Baski-Duzenleyici-v0.6.0.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.6.0/Baski-Duzenleyici-v0.6.0.apk) dosyasını telefona indirip aç; "Bilinmeyen kaynaklardan yüklemeye izin ver" dersen kurulur. Android 7.0 (API 24) ve üzeri; arm64, armv7 ve x86_64 cihazları destekler. Uygulama bir **karşılama menüsüyle** açılır; **📄 Belge Yükle** ile dosyanı seçince düzenleyiciye geçersin. Güncelleme denetimi ve sürüm bilgisi menüdedir. Düzenleyicide önizleme üstte, ayarlar altta, **PDF indir / Yazdır** düğmeleri alttaki çubukta; belgeyi iki parmakla büyütüp küçültebilir, üstteki **← Menü** veya geri tuşuyla menüye dönebilirsin. Dosya seçme, PDF kaydetme ve yazdırma Android'in kendi sistem ekranlarını kullanır. APK release anahtarıyla imzalanmıştır; sonraki sürümler uygulama içinden indirilip sistem kurulum ekranıyla üzerine kurulur (ilk güncellemede Android "Bilinmeyen uygulamalardan yükleme" iznini ister).
+**Android:** [`Baski-Duzenleyici-v0.7.0.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.apk) dosyasını telefona indirip aç; "Bilinmeyen kaynaklardan yüklemeye izin ver" dersen kurulur. Android 7.0 (API 24) ve üzeri; arm64, armv7 ve x86_64 cihazları destekler. Uygulama bir **karşılama menüsüyle** açılır; **📄 Belge Yükle** ile dosyanı seçince düzenleyiciye geçersin. Güncelleme denetimi ve sürüm bilgisi menüdedir. Düzenleyicide önizleme üstte, ayarlar altta, **PDF indir / Yazdır** düğmeleri alttaki çubukta; belgeyi iki parmakla büyütüp küçültebilir, üstteki **← Menü** veya geri tuşuyla menüye dönebilirsin. Dosya seçme, PDF kaydetme ve yazdırma Android'in kendi sistem ekranlarını kullanır. APK release anahtarıyla imzalanmıştır; sonraki sürümler uygulama içinden indirilip sistem kurulum ekranıyla üzerine kurulur (ilk güncellemede Android "Bilinmeyen uygulamalardan yükleme" iznini ister).
 
-İndirilecek dosyalar: [`Baski-Duzenleyici-v0.6.0.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.6.0/Baski-Duzenleyici-v0.6.0.exe) (yaklaşık 5,3 MB, Windows) · [`Baski-Duzenleyici-v0.6.0.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.6.0/Baski-Duzenleyici-v0.6.0.apk) (yaklaşık 14,3 MB, Android).
+İndirilecek dosyalar: [`Baski-Duzenleyici-v0.7.0.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.exe) (yaklaşık 5,3 MB, Windows) · [`Baski-Duzenleyici-v0.7.0.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.apk) (yaklaşık 14,3 MB, Android).
 
 ### Güncelleme
 
@@ -50,9 +51,9 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 
 ## Kullanım
 
-1. Windows'ta dosyaları sürükle-bırak veya **Dosya seç**; Android'de karşılama menüsünden **📄 Belge Yükle** ile ekle.
+1. Windows'ta dosyaları sürükle-bırak veya **Dosya seç**; Android'de karşılama menüsünden **📄 Belge Yükle** ile ekle. Yalnızca metin basacaksan dosya eklemeden **➕ Metin ekle** de diyebilirsin.
 2. Kağıt boyutunu seç (A4 varsayılan) ya da özel mm gir.
-3. Önizlemede dosyayı taşı; Android'de iki parmakla orantılı büyüt/küçült; ölçek, döndürme, kırpma, kopya sayısı ve ızgarayı ayarla.
+3. Önizlemede dosyayı taşı; Android'de iki parmakla orantılı büyüt/küçült; ölçek, döndürme, kırpma, kopya sayısı ve ızgarayı ayarla. Metin eklediysen **Metin** bölümünden içeriğini ve biçimini düzenle.
 4. **PDF indir** veya **Yazdır (kaydetmeden)**. Android'de kaydetme ve yazdırma sistem ekranlarıyla yapılır.
 
 ## Özellikler
@@ -60,6 +61,7 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 | | |
 |---|---|
 | **Dosya türleri** | PDF (çok sayfalı), JPG, PNG, WebP |
+| **Metin** | Boş sayfaya metin ekleme, yazı boyutu, kalın/italik, renk, hizalama, taşıma, döndürme, çoğaltma, silme, geri al/yinele; PDF ve yazdırmaya dahil |
 | **Kağıt** | A4 · A5 · A6 · Letter · Legal · etiket (60×40 · 80×100 · 100×150 · 100×200 mm) · özel mm |
 | **Yerleştirme** | Sürükle-bırak, mm koordinat, cetvel, kenar/öğe yapışma, ızgara, ok tuşları |
 | **Ölçek** | Öğe başına: yüzde, genişliğe sığdır, yüksekliğe sığdır, elle mm; Android'de iki parmakla orantılı büyütme/küçültme |

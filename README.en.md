@@ -9,13 +9,13 @@
 <p align="center"><i>Place it on paper, print it.</i></p>
 
 <p align="center">
-  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.6.0/Baski-Duzenleyici-v0.6.0.exe"><img alt="Download Windows .EXE" src="https://img.shields.io/badge/download-.EXE-2f66d8?style=for-the-badge"></a>
-  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.6.0/Baski-Duzenleyici-v0.6.0.apk"><img alt="Download Android .APK" src="https://img.shields.io/badge/download-.APK-3ddc84?style=for-the-badge"></a>
+  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.exe"><img alt="Download Windows .EXE" src="https://img.shields.io/badge/download-.EXE-2f66d8?style=for-the-badge"></a>
+  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.apk"><img alt="Download Android .APK" src="https://img.shields.io/badge/download-.APK-3ddc84?style=for-the-badge"></a>
 </p>
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
 
-A small tool that places PDF, JPG and PNG files anywhere on a sheet of paper, then exports a print-ready PDF or sends it straight to the printer. Shipping labels, invitations, stickers — you see the position before you commit.
+A small tool that places PDF, JPG and PNG files and **text** anywhere on a sheet of paper, then exports a print-ready PDF or sends it straight to the printer. Shipping labels, invitations, stickers — you see the position before you commit.
 
 <p align="center"><img src="docs/ekran.png" alt="Interface" width="92%"></p>
 
@@ -23,6 +23,7 @@ A small tool that places PDF, JPG and PNG files anywhere on a sheet of paper, th
 
 - Places a file on the page with **millimetre precision** — drag it, read the rulers, or type the coordinates.
 - **Snapping to page edges and other items**, 0.5 mm nudging with arrow keys, undo/redo.
+- **Add text even to a blank page** without loading a file: click/tap where you want it, type, then set size, bold/italic, colour and alignment; move, rotate, duplicate or delete it. Text is included in PDF exports and printing.
 - **Crops** unwanted edges of a photo or document right in the preview; cropping is undoable and keeps the print scale.
 - **Tiles copies** of a label across the page as many times as you want; overflow flows to following pages. Optional **cut lines**.
 - Shows a **true paper preview** before printing, so you don't waste sheets.
@@ -33,13 +34,13 @@ A small tool that places PDF, JPG and PNG files anywhere on a sheet of paper, th
 
 ## Install
 
-> **No install needed.** On Windows, download [`Baski-Duzenleyici-v0.6.0.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.6.0/Baski-Duzenleyici-v0.6.0.exe) and double-click it; it opens in its own window. If the WebView2 runtime is missing, it is downloaded and installed automatically in the background on first launch — you don't need to do anything else. No Node.js required.
+> **No install needed.** On Windows, download [`Baski-Duzenleyici-v0.7.0.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.exe) and double-click it; it opens in its own window. If the WebView2 runtime is missing, it is downloaded and installed automatically in the background on first launch — you don't need to do anything else. No Node.js required.
 
 Because the exe is unsigned, Windows SmartScreen may say "Windows protected your PC"; choose **More info → Run anyway**.
 
-**Android:** Download [`Baski-Duzenleyici-v0.6.0.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.6.0/Baski-Duzenleyici-v0.6.0.apk) to your phone and open it; allow "Install unknown apps" if prompted. Requires Android 7.0 (API 24) or newer; supports arm64, armv7 and x86_64 devices. The app opens on a **welcome menu**; tap **📄 Load Document** to pick a file and enter the editor. Update checks and the version label live on the menu. In the editor the preview is on top, settings below, **Download PDF / Print** buttons in the bottom bar; pinch with two fingers to resize the document, and use **← Menu** at the top or the back button to return to the menu. File picking, PDF saving and printing use Android's own system screens. The APK is signed with a release key, so future versions are downloaded in-app and installed over it through the system installer (the first update asks for Android's "Install unknown apps" permission).
+**Android:** Download [`Baski-Duzenleyici-v0.7.0.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.apk) to your phone and open it; allow "Install unknown apps" if prompted. Requires Android 7.0 (API 24) or newer; supports arm64, armv7 and x86_64 devices. The app opens on a **welcome menu**; tap **📄 Load Document** to pick a file and enter the editor. Update checks and the version label live on the menu. In the editor the preview is on top, settings below, **Download PDF / Print** buttons in the bottom bar; pinch with two fingers to resize the document, and use **← Menu** at the top or the back button to return to the menu. File picking, PDF saving and printing use Android's own system screens. The APK is signed with a release key, so future versions are downloaded in-app and installed over it through the system installer (the first update asks for Android's "Install unknown apps" permission).
 
-Downloads: [`Baski-Duzenleyici-v0.6.0.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.6.0/Baski-Duzenleyici-v0.6.0.exe) (about 5.3 MB, Windows) · [`Baski-Duzenleyici-v0.6.0.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.6.0/Baski-Duzenleyici-v0.6.0.apk) (about 14.3 MB, Android).
+Downloads: [`Baski-Duzenleyici-v0.7.0.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.exe) (about 5.3 MB, Windows) · [`Baski-Duzenleyici-v0.7.0.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.apk) (about 14.3 MB, Android).
 
 ### Updating
 
@@ -50,9 +51,9 @@ Downloads: [`Baski-Duzenleyici-v0.6.0.exe`](https://github.com/balyiyen/baski-du
 
 ## Usage
 
-1. On Windows drag & drop files or use **Choose file**; on Android tap **📄 Load Document** on the welcome menu.
+1. On Windows drag & drop files or use **Choose file**; on Android tap **📄 Load Document** on the welcome menu. If you only need text, skip files and press **➕ Add text**.
 2. Pick a paper size (A4 by default) or enter a custom size in mm.
-3. Drag the item on the preview; on Android pinch with two fingers to resize proportionally; set scale, rotation, crop, copies and grid.
+3. Drag the item on the preview; on Android pinch with two fingers to resize proportionally; set scale, rotation, crop, copies and grid. For text, use the **Text** section to edit its content and formatting.
 4. Hit **Download PDF** or **Print (without saving)**. On Android, saving and printing use the system screens.
 
 ## Features
@@ -60,6 +61,7 @@ Downloads: [`Baski-Duzenleyici-v0.6.0.exe`](https://github.com/balyiyen/baski-du
 | | |
 |---|---|
 | **File types** | PDF (multi-page), JPG, PNG, WebP |
+| **Text** | Add text to a blank page, font size, bold/italic, colour, alignment, move, rotate, duplicate, delete, undo/redo; included in PDF and printing |
 | **Paper** | A4 · A5 · A6 · Letter · Legal · label (60×40 · 80×100 · 100×150 · 100×200 mm) · custom mm |
 | **Placement** | Drag & drop, mm coordinates, rulers, edge/item snapping, grid, arrow keys |
 | **Scale** | Per item: percent, fit width, fit height, manual mm; two-finger proportional resize on Android |

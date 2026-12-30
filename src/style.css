@@ -39,6 +39,20 @@ footer .telegram:hover { background: #1c8ec4; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 select, input[type=number] { width: 100%; padding: 6px 8px; border: 1px solid #ccd2dd; border-radius: 6px; font-size: 13px; margin-top: 3px; background: #fff; }
 select:focus, input:focus { outline: 2px solid #7aa5ff; border-color: #7aa5ff; }
+textarea { width: 100%; padding: 6px 8px; border: 1px solid #ccd2dd; border-radius: 6px; font-size: 13px; margin-top: 3px; font-family: inherit; resize: vertical; min-height: 52px; background: #fff; }
+textarea:focus { outline: 2px solid #7aa5ff; border-color: #7aa5ff; }
+input[type=color] { width: 100%; height: 34px; padding: 2px; border: 1px solid #ccd2dd; border-radius: 6px; margin-top: 3px; background: #fff; cursor: pointer; }
+#addText.active { background: #2f66d8; color: #fff; border-color: #2f66d8; }
+#textControls { margin-top: 8px; }
+#textControls > label { display: block; margin-bottom: 6px; }
+#textControls .text-row { gap: 8px; margin-top: 8px; }
+#textControls .text-row select { width: auto; flex: 1; margin-top: 0; }
+#textControls .text-style-seg { flex: 0 0 96px; }
+#textControls .text-style-seg button { font-size: 13px; padding: 6px 4px; }
+#textBold.toggle-bold { font-weight: 800; }
+#textItalic.toggle-italic { font-family: Georgia, 'Times New Roman', serif; font-style: italic; }
+button.wide.danger-outline { color: #b3261e; border-color: #e3b7b3; }
+button.wide.danger-outline:hover { background: #fdf3f2; }
 .drop { border: 2px dashed #9fb2d8; border-radius: 10px; padding: 18px 12px; text-align: center; cursor: pointer; background: #f7f9ff; }
 .drop:hover, .drop.over { background: #eaf1ff; border-color: #4d7fe0; }
 .drop strong { display: block; font-size: 14px; }
@@ -47,6 +61,7 @@ select:focus, input:focus { outline: 2px solid #7aa5ff; border-color: #7aa5ff; }
 .file-item { display: flex; align-items: center; gap: 8px; padding: 5px; border: 1px solid #e4e8ef; border-radius: 8px; cursor: pointer; font-size: 12px; }
 .file-item.sel { border-color: #4d7fe0; background: #f0f5ff; }
 .file-item img { width: 34px; height: 34px; object-fit: contain; background: #fff; border: 1px solid #eee; }
+.file-item .t-ico { width: 34px; height: 34px; flex: none; display: flex; align-items: center; justify-content: center; background: #f0f5ff; border: 1px solid #d5e0f7; border-radius: 4px; color: #2f66d8; font-weight: 800; font-size: 16px; }
 .file-item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-item .badge { font-size: 10px; font-weight: 700; color: #2f66d8; background: #e6eeff; border-radius: 999px; padding: 1px 6px; }
 .file-item .badge:empty { display: none; }
@@ -81,6 +96,8 @@ button.wide:hover { background: #f4f7fc; }
 .paper .item:active { cursor: grabbing; }
 .paper .item:hover { border-color: #7aa5ff; }
 .paper .item.sel { border-color: #2f66d8; }
+.paper.placing, .paper.placing .item { cursor: crosshair; }
+.paper .item.text-item { -webkit-user-select: none; user-select: none; }
 .cutline { position: absolute; inset: 0; border: 1px dashed #7a8294; pointer-events: none; }
 .guide { position: absolute; pointer-events: none; background: #e53935; z-index: 5; }
 .guide.v { top: 0; bottom: 0; width: 1px; }
@@ -147,7 +164,10 @@ html.android .panel label { font-size: 13px; }
 html.android .panel .row { min-height: 44px; }
 html.android .panel .row label { flex: 1 1 0; }
 html.android .panel input[type=checkbox], html.android .panel input[type=radio] { width: 20px; height: 20px; flex: none; }
-html.android select, html.android input[type=number] { font-size: 16px; min-height: 40px; }
+html.android select, html.android input[type=number], html.android textarea { font-size: 16px; min-height: 40px; }
+html.android input[type=color] { min-height: 40px; }
+html.android #textControls .text-style-seg button { min-height: 42px; }
+html.android #textControls .text-row select { min-height: 42px; }
 html.android .seg button { padding: 10px 6px; font-size: 13px; min-height: 42px; }
 html.android button.wide { padding: 11px 8px; font-size: 14px; }
 html.android .drop { padding: 14px 10px; }
@@ -235,7 +255,10 @@ html.android.view-editor #status:not(:empty) { bottom: 132px; }
   .drop span { font-size: 12px; }
   .file-item { padding: 7px 6px; font-size: 13px; }
   .file-item img { width: 40px; height: 40px; }
+  .file-item .t-ico { width: 40px; height: 40px; }
   .file-item button { font-size: 22px; padding: 2px 8px; }
+  textarea { font-size: 16px; min-height: 64px; }
+  input[type=color] { min-height: 40px; }
   .hint.small { font-size: 12px; }
   .crop-handle { width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 5px; }
   .actions { position: sticky; bottom: 0; background: #fff; z-index: 30; padding: 10px 0 8px; box-shadow: 0 -6px 16px rgba(20, 30, 60, .08); }

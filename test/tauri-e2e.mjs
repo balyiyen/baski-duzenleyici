@@ -46,6 +46,31 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
+  // 0) Boş sayfaya metin ekle (Türkçe karakterler), biçimlendir, sil
+  await page.click('#addText');
+  const pBox = await (await page.$('#paper')).boundingBox();
+  await page.mouse.click(pBox.x + pBox.width / 2, pBox.y + pBox.height / 2);
+  await page.waitForSelector('.paper .item.text-item', { timeout: 5000 });
+  await page.$eval('#textContent', (el) => {
+    el.value = 'Şğüöç İı';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.click('#textBold');
+  const tState = await page.evaluate(() => {
+    const lines = document.querySelector('.paper .item.text-item .text-lines');
+    return {
+      text: lines?.textContent,
+      weight: lines ? getComputedStyle(lines).fontWeight : '',
+      controls: !document.getElementById('textControls').hidden,
+    };
+  });
+  console.log('Tauri metin:', JSON.stringify(tState));
+  if (tState.text !== 'Şğüöç İı' || Number(tState.weight) !== 700 || !tState.controls) {
+    throw new Error('Tauri metin ekleme/biçimlendirme hatalı');
+  }
+  await page.click('#textDelete');
+  await page.waitForFunction(() => document.querySelectorAll('.paper .item').length === 0);
+
   // 1) PDF yükle (Türkçe dosya adıyla)
   await (await page.$('#file')).uploadFile(trPdf);
   await page.waitForSelector('.paper .item', { timeout: 30000 });

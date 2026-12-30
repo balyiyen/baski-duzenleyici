@@ -52,7 +52,7 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
         private const val APK_FILE_NAME = "Baski-Duzenleyici.apk"
         private const val MAX_APK_BYTES = 150L * 1024 * 1024
 
-        /** Sürüm etiketli (Baski-Duzenleyici-v0.6.0.apk) ve eski adsız APK adlarını eşleştirir. */
+        /** Sürüm etiketli (Baski-Duzenleyici-vX.Y.Z.apk) ve eski adsız APK adlarını eşleştirir. */
         private fun isApkAsset(name: String): Boolean {
             val lower = name.lowercase()
             return lower.startsWith("baski-duzenleyici") && lower.endsWith(".apk")
@@ -443,7 +443,7 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
                         val aUrl = optStr(a, "browser_download_url")
                         val aDigest = optStr(a, "digest")
                         val aSize = if (!a.isNull("size")) a.optLong("size") else null
-                        // Sürüm etiketli ad (Baski-Duzenleyici-v0.6.0.apk) tercih edilir.
+                        // Sürüm etiketli ad (Baski-Duzenleyici-vX.Y.Z.apk) tercih edilir.
                         if (rawTag.isNotEmpty() && name.lowercase().contains(rawTag.lowercase())) {
                             assetUrl = aUrl
                             digest = aDigest

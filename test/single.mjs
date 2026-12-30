@@ -26,6 +26,51 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 await page.goto(pathToFileURL(single).href, { waitUntil: 'load' });
 await page.waitForSelector('#file');
 
+// 0) Tek dosyada metin ekleme (boş sayfa), Türkçe karakterler ve PDF
+await page.click('#addText');
+const pBox = await (await page.$('#paper')).boundingBox();
+await page.mouse.click(pBox.x + pBox.width / 2, pBox.y + pBox.height / 2);
+await page.waitForSelector('.paper .item.text-item', { timeout: 5000 });
+await page.$eval('#textContent', (el) => {
+  el.value = 'Şğüöç İı\nİkinci satır';
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+await page.$eval('#textSize', (el) => {
+  el.value = '20';
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+});
+await page.click('#textBold');
+await page.select('#textAlign', 'center');
+await page.click('#rotate button[data-deg="90"]');
+const textState = await page.evaluate(() => ({
+  items: document.querySelectorAll('.paper .item.text-item').length,
+  rotated: !!document.querySelector('.paper .item.text-item .text-view')?.style.transform.includes('rotate(90deg)'),
+  text: document.querySelector('.paper .item.text-item .text-lines')?.textContent,
+  controlsVisible: !document.getElementById('textControls').hidden,
+  cropHidden: document.getElementById('cropSection').hidden,
+}));
+console.log('Tek dosya metin:', JSON.stringify(textState));
+if (textState.items !== 1 || !textState.rotated || !textState.text.startsWith('Şğüöç İı') ||
+  !textState.controlsVisible || !textState.cropHidden) {
+  errors.push('Tek dosyada metin öğesi hatalı');
+}
+const client0 = await page.createCDPSession();
+await client0.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+await page.click('#download');
+let textFiles = [];
+for (let i = 0; i < 40; i++) {
+  await new Promise((r) => setTimeout(r, 250));
+  textFiles = fs.readdirSync(downloads).filter((f) => f.endsWith('.pdf'));
+  if (textFiles.length) break;
+}
+console.log('Tek dosya metinli PDF:', textFiles, textFiles.length ? fs.statSync(path.join(downloads, textFiles[0])).size : 0, 'bayt');
+if (!textFiles.length || fs.statSync(path.join(downloads, textFiles[0])).size < 1000) {
+  errors.push('Tek dosyada metinli PDF indirilemedi');
+}
+for (const f of fs.readdirSync(downloads)) fs.unlinkSync(path.join(downloads, f));
+await page.click('#textDelete');
+await page.waitForFunction(() => document.querySelectorAll('.paper .item').length === 0);
+
 // 1) PDF yükle (worker blob URL ile file:// üzerinde çalışmalı)
 const input = await page.$('#file');
 await input.uploadFile(pdf);
