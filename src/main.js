@@ -101,10 +101,21 @@ function recalc() {
 
 /* ---------- durum mesajı ---------- */
 
+let statusTimer = null;
+
 function renderStatus() {
   const el = $('status');
   el.textContent = state.statusInfo.key ? t(state.statusInfo.key, state.statusInfo.vars) : '';
   el.style.color = state.statusInfo.err ? '#b3261e' : '#2a7d4f';
+  // Android'de durum mesajı altta yüzen bir bildirim gibi görünür ve kısa süre sonra kaybolur.
+  clearTimeout(statusTimer);
+  if (isAndroid() && state.statusInfo.key && state.statusInfo.key !== 'updateInstallPermissionNeeded') {
+    const delay = state.statusInfo.err ? 8000 : 5000;
+    statusTimer = setTimeout(() => {
+      state.statusInfo = { key: '', vars: {}, err: false };
+      renderStatus();
+    }, delay);
+  }
 }
 
 function status(key, vars = {}, err = false) {
@@ -112,21 +123,24 @@ function status(key, vars = {}, err = false) {
   renderStatus();
 }
 
-/* ---------- uygulama içi güncelleme (yalnızca masaüstü exe) ---------- */
+/* ---------- uygulama içi güncelleme (masaüstü exe + Android APK) ---------- */
 
 const update = {
   version: '',
   phase: 'idle', // idle | checking | downloading | ready | applying
   info: null,
   lastError: '',
+  autoTriedFor: '',
 };
+
+const updateKey = (androidKey, desktopKey) => (isAndroid() ? androidKey : desktopKey);
 
 function updateButtonKey() {
   switch (update.phase) {
     case 'checking': return 'updateChecking';
     case 'downloading': return 'updateDownloading';
-    case 'ready': return 'updateReadyBtn';
-    case 'applying': return 'updateApplying';
+    case 'ready': return updateKey('updateReadyBtnAndroid', 'updateReadyBtn');
+    case 'applying': return updateKey('updateApplyingAndroid', 'updateApplying');
     default: return update.lastError ? 'updateRetry' : 'updateBtn';
   }
 }
@@ -134,8 +148,8 @@ function updateButtonKey() {
 function renderUpdateUi() {
   const box = $('updateBox');
   if (!box) return;
-  box.hidden = !inTauri || isAndroid();
-  if (!inTauri || isAndroid()) return;
+  box.hidden = !inTauri;
+  if (!inTauri) return;
   $('versionLabel').textContent = update.version ? t('updateVersion', { v: update.version }) : '';
   const btn = $('updateBtn');
   const busy = update.phase === 'checking' || update.phase === 'downloading' || update.phase === 'applying';
@@ -149,11 +163,18 @@ async function applyStagedUpdate() {
   if (!inTauri || update.phase === 'applying') return;
   update.phase = 'applying';
   renderUpdateUi();
-  status('updateApplyingStatus', { latest: update.info?.latest || '' });
+  status(updateKey('updateApplyingStatusAndroid', 'updateApplyingStatus'), { latest: update.info?.latest || '' });
   try {
-    // Durum mesajı görünsün diye kısa bekle; başarılıysa süreç yeni sürümle yeniden başlar.
-    await new Promise((r) => setTimeout(r, 350));
-    await invoke('apply_update');
+    // Durum mesajı görünsün diye kısa bekle; Windows'ta başarılıysa süreç yeni sürümle yeniden başlar.
+    await new Promise((r) => setTimeout(r, isAndroid() ? 250 : 350));
+    const started = await invoke('apply_update', { version: update.info?.latest ?? null });
+    if (isAndroid()) {
+      // Android sistem kurulum ekranını açar; kullanıcı onaylarsa yeni sürüm kurulur.
+      // İlk güncellemede "bilinmeyen uygulamalar" izni yoksa izin ekranı açılır (started === false).
+      update.phase = 'ready';
+      renderUpdateUi();
+      status(started === false ? 'updateInstallPermissionNeeded' : 'updateInstallOpened');
+    }
   } catch (e) {
     update.phase = 'ready';
     update.lastError = String(e);
@@ -191,11 +212,12 @@ async function runUpdate({ manual = false } = {}) {
     if (manual) status('updateUpToDate', { v: info.current });
     return;
   }
+  const noAssetKey = updateKey('updateNoAssetAndroid', 'updateNoAsset');
   if (!info.url || !info.digest) {
     update.phase = 'idle';
-    update.lastError = t('updateNoAsset');
+    update.lastError = t(noAssetKey);
     renderUpdateUi();
-    if (manual) status('updateNoAsset', {}, true);
+    if (manual) status(noAssetKey, {}, true);
     return;
   }
 
@@ -203,7 +225,7 @@ async function runUpdate({ manual = false } = {}) {
   renderUpdateUi();
   status('updateDownloadingStatus', { latest: info.latest });
   try {
-    await invoke('download_update', { url: info.url, digest: info.digest });
+    await invoke('download_update', { url: info.url, digest: info.digest, version: info.latest });
   } catch (e) {
     update.phase = 'idle';
     update.lastError = String(e);
@@ -214,13 +236,17 @@ async function runUpdate({ manual = false } = {}) {
 
   update.phase = 'ready';
   renderUpdateUi();
-  status('updateStagedStatus', { latest: info.latest });
+  status(updateKey('updateStagedStatusAndroid', 'updateStagedStatus'), { latest: info.latest });
 
-  // Kullanıcı bir dosya yüklemediyse (iş kaybı olmayacaksa) otomatik yeniden başlat.
+  // Kullanıcı bir dosya yüklemediyse (iş kaybı olmayacaksa) otomatik güncelle.
+  // Android'de sistem kurulum ekranı açılır; aynı sürüm için oturumda bir kez denenir.
   const noWork = state.items.length === 0 && !cropState;
-  const shouldAutoApply = manual ? state.items.length === 0 : noWork;
+  const shouldAutoApply = isAndroid()
+    ? noWork && update.autoTriedFor !== info.latest
+    : (manual ? state.items.length === 0 : noWork);
   if (shouldAutoApply) {
-    await new Promise((r) => setTimeout(r, 700));
+    if (isAndroid()) update.autoTriedFor = info.latest;
+    await new Promise((r) => setTimeout(r, isAndroid() ? 600 : 700));
     if (update.phase === 'ready' && state.items.length === 0 && !cropState) {
       await applyStagedUpdate();
     }
@@ -228,7 +254,7 @@ async function runUpdate({ manual = false } = {}) {
 }
 
 async function initUpdateUi() {
-  if (!inTauri || isAndroid()) return;
+  if (!inTauri) return;
   renderUpdateUi();
   try {
     update.version = await invoke('app_version');

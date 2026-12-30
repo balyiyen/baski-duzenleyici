@@ -1,6 +1,6 @@
 #[cfg(desktop)]
 use base64::Engine;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 #[cfg(desktop)]
 use sha2::{Digest, Sha256};
@@ -13,9 +13,9 @@ use tauri::Manager;
 
 #[cfg(desktop)]
 const UPDATE_API: &str = "https://api.github.com/repos/balyiyen/baski-duzenleyici/releases/latest";
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 const RELEASE_PAGE: &str = "https://github.com/balyiyen/baski-duzenleyici/releases/latest";
-#[cfg(desktop)]
+#[cfg(any(desktop, target_os = "android"))]
 const ASSET_PREFIX: &str = "https://github.com/balyiyen/baski-duzenleyici/releases/download/";
 #[cfg(desktop)]
 const EXE_ASSET: &str = "Baski-Duzenleyici.exe";
@@ -246,7 +246,7 @@ fn app_platform() -> &'static str {
 
 /* ---------- uygulama içi güncelleme (masaüstü) ---------- */
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct UpdateInfo {
     current: String,
@@ -382,7 +382,8 @@ async fn check_update() -> Result<UpdateInfo, String> {
 /// yanına `<exe>.update` olarak yazar. Değiştirme işlemi `apply_update`'te yapılır.
 #[cfg(desktop)]
 #[tauri::command]
-async fn download_update(url: String, digest: String) -> Result<(), String> {
+async fn download_update(url: String, digest: String, version: Option<String>) -> Result<(), String> {
+    let _ = version;
     if !url.starts_with(ASSET_PREFIX) {
         return Err("İndirme adresi beklenmeyen kaynaktan".to_string());
     }
@@ -428,7 +429,8 @@ async fn download_update(url: String, digest: String) -> Result<(), String> {
 /// aynı klasörde yeniden adlandırabilir.
 #[cfg(desktop)]
 #[tauri::command]
-fn apply_update() -> Result<(), String> {
+fn apply_update(version: Option<String>) -> Result<(), String> {
+    let _ = version;
     let (exe, staged, old) = exe_paths()?;
     if !staged.is_file() {
         return Err("İndirilmiş güncelleme bulunamadı".to_string());
@@ -511,30 +513,126 @@ fn open_release_page() -> Result<(), String> {
     }
 }
 
-/* ---------- mobilde güncelleme komutları yok (APK GitHub'dan indirilir) ---------- */
+/* ---------- uygulama içi güncelleme (Android: APK indir + sistem kurulum ekranı) ---------- */
 
-#[cfg(mobile)]
+#[cfg(target_os = "android")]
+async fn check_update_mobile<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Result<UpdateInfo, String> {
+    let handle = app.state::<AndroidBridge<R>>();
+    let res: serde_json::Value = handle
+        .inner()
+        .0
+        .run_mobile_plugin_async("checkUpdate", serde_json::json!({}))
+        .await
+        .map_err(|e| format!("GitHub'a ulaşılamadı: {e}"))?;
+    serde_json::from_value(res).map_err(|e| format!("Yanıt okunamadı: {e}"))
+}
+
+#[cfg(target_os = "android")]
+async fn download_update_mobile<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    url: &str,
+    digest: &str,
+    version: Option<&str>,
+) -> Result<(), String> {
+    let version = version.ok_or("Sürüm bilgisi yok")?;
+    if !url.starts_with(ASSET_PREFIX) || !digest.starts_with("sha256:") {
+        return Err("İndirme adresi beklenmeyen kaynaktan".to_string());
+    }
+    let handle = app.state::<AndroidBridge<R>>();
+    let _: serde_json::Value = handle
+        .inner()
+        .0
+        .run_mobile_plugin_async(
+            "downloadUpdate",
+            serde_json::json!({ "url": url, "digest": digest, "version": version }),
+        )
+        .await
+        .map_err(|e| format!("Güncelleme indirilemedi: {e}"))?;
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
+async fn apply_update_mobile<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    version: Option<String>,
+) -> Result<bool, String> {
+    let version = version.ok_or("Sürüm bilgisi yok")?;
+    let handle = app.state::<AndroidBridge<R>>();
+    let res: serde_json::Value = handle
+        .inner()
+        .0
+        .run_mobile_plugin_async("installUpdate", serde_json::json!({ "version": version }))
+        .await
+        .map_err(|e| format!("Kurulum ekranı açılamadı: {e}"))?;
+    // false: sistem kurulumu yerine "bilinmeyen uygulamalar" izin ekranı açıldı.
+    Ok(res.get("started").and_then(|v| v.as_bool()).unwrap_or(true))
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn check_update<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<UpdateInfo, String> {
+    check_update_mobile(&app).await
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn download_update<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    url: String,
+    digest: String,
+    version: Option<String>,
+) -> Result<(), String> {
+    download_update_mobile(&app, &url, &digest, version.as_deref()).await
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn apply_update<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    version: Option<String>,
+) -> Result<bool, String> {
+    apply_update_mobile(&app, version).await
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn open_release_page<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<(), String> {
+    let handle = app.state::<AndroidBridge<R>>();
+    let _: serde_json::Value = handle
+        .inner()
+        .0
+        .run_mobile_plugin_async("openUrl", serde_json::json!({ "url": RELEASE_PAGE }))
+        .await
+        .map_err(|e| format!("Tarayıcı açılamadı: {e}"))?;
+    Ok(())
+}
+
+/* ---------- diğer mobil platformlarda güncelleme komutları yok ---------- */
+
+#[cfg(all(mobile, not(target_os = "android")))]
 #[tauri::command]
 async fn check_update() -> Result<UpdateInfo, String> {
-    Err("Güncelleme yalnızca masaüstü sürümde kullanılabilir".to_string())
+    Err("Güncelleme bu platformda desteklenmiyor".to_string())
 }
 
-#[cfg(mobile)]
+#[cfg(all(mobile, not(target_os = "android")))]
 #[tauri::command]
-async fn download_update(_url: String, _digest: String) -> Result<(), String> {
-    Err("Güncelleme yalnızca masaüstü sürümde kullanılabilir".to_string())
+async fn download_update(_url: String, _digest: String, _version: Option<String>) -> Result<(), String> {
+    Err("Güncelleme bu platformda desteklenmiyor".to_string())
 }
 
-#[cfg(mobile)]
+#[cfg(all(mobile, not(target_os = "android")))]
 #[tauri::command]
-fn apply_update() -> Result<(), String> {
-    Err("Güncelleme yalnızca masaüstü sürümde kullanılabilir".to_string())
+fn apply_update(_version: Option<String>) -> Result<(), String> {
+    Err("Güncelleme bu platformda desteklenmiyor".to_string())
 }
 
-#[cfg(mobile)]
+#[cfg(all(mobile, not(target_os = "android")))]
 #[tauri::command]
 fn open_release_page() -> Result<(), String> {
-    Err("Güncelleme yalnızca masaüstü sürümde kullanılabilir".to_string())
+    Err("Güncelleme bu platformda desteklenmiyor".to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

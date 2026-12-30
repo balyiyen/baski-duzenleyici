@@ -29,7 +29,7 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 - Sonucu **PDF olarak indirir** veya **kaydetmeden yazıcıya** gönderir.
 - Kargo etiketlerindeki karmaşık maske/blend yapılarını bozmadan basar.
 - Masaüstü sürümü **kendini otomatik günceller**: açılışta yeni sürüm varsa indirir, doğrular ve açık işin yoksa yeniden başlayarak güncellenir.
-- **Android sürümü** aynı arayüzü telefona uyarlar: dokunmatik kırpma, sistem dosya seçici, sistem kaydetme ve sistem yazdırma ekranları.
+- **Android sürümü** aynı arayüzü telefona uyarlar: dokunmatik kırpma, sistem dosya seçici, sistem kaydetme ve sistem yazdırma ekranları. Yeni sürümü de uygulama içinden indirir (SHA-256 + paket + imza doğrulamalı) ve sistem kurulum ekranıyla kurar.
 
 ## Kurulum
 
@@ -37,15 +37,16 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 
 İmzasız bir exe olduğu için Windows SmartScreen "Windows kişisel bilgisayarınızı korudu" derse **Daha fazla bilgi → Yine de çalıştır** de.
 
-**Android:** [`Baski-Duzenleyici.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.apk) dosyasını telefona indirip aç; "Bilinmeyen kaynaklardan yüklemeye izin ver" dersen kurulur. Android 7.0 (API 24) ve üzeri; arm64, armv7 ve x86_64 cihazları destekler. Telefonda arayüz sadeleşir: önizleme üstte, ayarlar altta, **PDF indir / Yazdır** düğmeleri alttaki çubukta. Dosya seçme, PDF kaydetme ve yazdırma Android'in kendi sistem ekranlarını kullanır. APK release anahtarıyla imzalanmıştır; sonraki sürümler üzerine kurulabilir.
+**Android:** [`Baski-Duzenleyici.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.apk) dosyasını telefona indirip aç; "Bilinmeyen kaynaklardan yüklemeye izin ver" dersen kurulur. Android 7.0 (API 24) ve üzeri; arm64, armv7 ve x86_64 cihazları destekler. Telefonda arayüz sadeleşir: önizleme üstte, ayarlar altta, **PDF indir / Yazdır** düğmeleri alttaki çubukta. Dosya seçme, PDF kaydetme ve yazdırma Android'in kendi sistem ekranlarını kullanır. APK release anahtarıyla imzalanmıştır; sonraki sürümler uygulama içinden indirilip sistem kurulum ekranıyla üzerine kurulur (ilk güncellemede Android "Bilinmeyen uygulamalardan yükleme" iznini ister).
 
-İndirilecek dosyalar: [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe) (yaklaşık 5,2 MB, Windows) · [`Baski-Duzenleyici.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.apk) (yaklaşık 14,2 MB, Android).
+İndirilecek dosyalar: [`Baski-Duzenleyici.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.exe) (yaklaşık 5,2 MB, Windows) · [`Baski-Duzenleyici.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/latest/download/Baski-Duzenleyici.apk) (yaklaşık 14,3 MB, Android).
 
 ### Güncelleme
 
 - **Otomatik (Windows):** Uygulama her açılışta GitHub'daki son sürümü kendisi denetler. Yeni sürüm varsa indirir, SHA-256 ile doğrular; iş yapmıyorsan yeniden başlayıp güncellenir. O sırada üzerinde çalıştığın dosyalar varsa silinmez; üstteki yeşil **🔄 Yeniden başlat ve güncelle** butonuna basınca geçer.
 - **Elle (Windows):** Üstteki **🔄 Güncelle** butonu denetimi hemen başlatır. Bir sorun olursa **⬇ Manuel indir** GitHub sürümler sayfasını tarayıcıda açar; yeni exe'yi indirip eskisinin üzerine koyman yeterli (dosyaların kaybolmaz).
-- **Android:** Uygulama içi güncelleme yoktur; yeni sürümü GitHub Releases sayfasından APK olarak indirip üzerine kur.
+- **Otomatik (Android):** Uygulama her açılışta GitHub'daki son sürümü denetler. Yeni APK indirilir; SHA-256, paket adı ve imza mevcut uygulamayla karşılaştırılarak doğrulanır. İş yapmıyorsan sistem kurulum ekranı otomatik açılır; onaylarsan yeni sürüm kurulur. İlk güncellemede Android "Bilinmeyen uygulamalardan yükleme" iznini ister; izni verip geri dönünce **📦 Güncellemeyi kur** butonuna basman yeterli. Kurulumu iptal edersen veya açık işin varsa **📦 Güncellemeyi kur** butonuyla kurulum ekranını yeniden açabilirsin.
+- **Elle (Android):** Üstteki **🔄 Güncelle** butonu denetimi hemen başlatır. **⬇ Manuel indir** GitHub sürümler sayfasını tarayıcıda açar.
 
 ## Kullanım
 
@@ -69,7 +70,7 @@ PDF, JPG ve PNG dosyalarını kağıt üzerinde istediğin yere yerleştiren; so
 | **Çoklu dosya** | Her dosya ayrı sayfa veya hepsi tek sayfada |
 | **Platform** | Windows (exe) · Android (APK) — aynı arayüz, telefonda sade mobil yerleşim |
 | **Android** | Sistem dosya seçici, sistem kaydetme ekranı, sistem yazdırma ekranı, dokunmatik kırpma tutamaçları |
-| **Güncelleme** | Windows: açılışta otomatik denetim + indirme; tek tuşla güncelle, manuel indirme seçeneği (Android: yeni APK elle kurulur) |
+| **Güncelleme** | Windows ve Android: açılışta otomatik denetim + indirme + doğrulama; tek tuşla güncelle, manuel indirme seçeneği (Android'de sistem kurulum ekranı) |
 | **Dil** | Türkçe / English |
 
 ## Geliştirici
@@ -86,7 +87,7 @@ npm.cmd run test:exe   # derlenmiş exe'yi uçtan uca test eder (yükleme, kayde
 npm.cmd run test:update # güncelleme değiştirmeyi geçici klasörde test eder (ağa çıkmaz)
 ```
 
-Kaynak kod `src/` altındadır. Masaüstü kabuğu `src-tauri/` altında Tauri 2 ile yazılmıştır: arayüz aynıdır, **PDF indir** yerel "Farklı Kaydet" penceresini açar, **Yazdır** WebView2 yazdırma önizlemesini açar. WebView2 eksikse uygulama ilk açılışta resmi bootstrapper'ı indirip sessizce kurar. Android sürümü aynı Tauri kabuğunu kullanır (`src-tauri/gen/android`): `NativePlugin.kt` PDF kaydetme için sistemin belge kaydetme ekranını, yazdırma için sistem yazdırma ekranını açar; dış bağlantılar sistem tarayıcısında açılır. Telefonlarda `src/style.css` içindeki dar ekran ve dokunmatik kuralları sade mobil yerleşimi uygular. APK'yı imzalamak için `src-tauri/gen/android/keystore.properties` (git dışı) gerekir; yoksa release derlemesi imzasız çıkar. Güncelleyici GitHub Releases API'sinden `releases/latest` yanıtını ve `Baski-Duzenleyici.exe` asset'inin SHA-256 özetini okur; yeni sürüm yayınlarken `Cargo.toml` / `tauri.conf.json` / `package.json` sürümünü artırıp `vX.Y.Z` etiketiyle exe ve APK asset'lerini yükle (önce eski exe'yi indirmiş bir kullanıcı, yeni sürümü yüklediğinden bir sonraki sürümde otomatik güncellenir).
+Kaynak kod `src/` altındadır. Masaüstü kabuğu `src-tauri/` altında Tauri 2 ile yazılmıştır: arayüz aynıdır, **PDF indir** yerel "Farklı Kaydet" penceresini açar, **Yazdır** WebView2 yazdırma önizlemesini açar. WebView2 eksikse uygulama ilk açılışta resmi bootstrapper'ı indirip sessizce kurar. Android sürümü aynı Tauri kabuğunu kullanır (`src-tauri/gen/android`): `NativePlugin.kt` PDF kaydetme için sistemin belge kaydetme ekranını, yazdırma için sistem yazdırma ekranını açar; dış bağlantılar sistem tarayıcısında açılır. Android güncelleyicisi GitHub Releases API'sinden `releases/latest` yanıtını, `Baski-Duzenleyici.apk` asset'ini ve SHA-256 özetini okur; indirdiği APK'yı paket adı, sürüm ve imza bakımından doğrulayıp FileProvider ile sistem kurulum ekranına verir. Telefonlarda `src/style.css` içindeki dar ekran ve dokunmatik kuralları sade mobil yerleşimi uygular. APK'yı imzalamak için `src-tauri/gen/android/keystore.properties` (git dışı) gerekir; yoksa release derlemesi imzasız çıkar. Güncelleyici GitHub Releases API'sinden `releases/latest` yanıtını ve `Baski-Duzenleyici.exe` asset'inin SHA-256 özetini okur; yeni sürüm yayınlarken `Cargo.toml` / `tauri.conf.json` / `package.json` sürümünü artırıp `vX.Y.Z` etiketiyle exe ve APK asset'lerini yükle (önce eski exe'yi indirmiş bir kullanıcı, yeni sürümü yüklediğinden bir sonraki sürümde otomatik güncellenir).
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
 

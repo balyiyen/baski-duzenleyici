@@ -133,6 +133,32 @@ html.android .hint.small { font-size: 12px; }
 html.android .actions { position: sticky; bottom: 0; background: #fff; z-index: 30; padding: 10px 0 8px; box-shadow: 0 -6px 16px rgba(20, 30, 60, .08); }
 html.android .actions button { min-height: 46px; }
 html.android footer .telegram { min-height: 44px; padding: 10px 18px; font-size: 13px; }
+html.android .update-btn, html.android .update-manual { min-height: 40px; padding: 8px 12px; font-size: 12px; }
+html.android .version-label { font-size: 12px; }
+/* Mobilde durum mesajı (güncelleme sonucu, PDF kaydedildi vb.) altta yüzen bildirim olarak görünür. */
+html.android #status:not(:empty) {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 66px;
+  z-index: 60;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid #d9dde5;
+  box-shadow: 0 8px 24px rgba(20, 30, 60, .22);
+  font-size: 13px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+/* Dar ekranda Android başlığı iki satır: üstte ad + dil, altta güncelleme kutusu. */
+@media (max-width: 760px) {
+  html.android header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; }
+  html.android header h1 { grid-column: 1; grid-row: 1; }
+  html.android header .lang-switch { grid-column: 2; grid-row: 1; margin-left: 0; }
+  html.android .update-box { grid-column: 1 / -1; grid-row: 2; margin-left: 0; width: 100%; }
+  html.android .version-label { margin-right: auto; }
+}
 
 @media (max-width: 760px) {
   html, body { overscroll-behavior: none; }
