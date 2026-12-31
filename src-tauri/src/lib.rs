@@ -579,17 +579,28 @@ async fn download_update_mobile<R: tauri::Runtime>(
 async fn apply_update_mobile<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     version: Option<String>,
-) -> Result<bool, String> {
+) -> Result<serde_json::Value, String> {
     let version = version.ok_or("Sürüm bilgisi yok")?;
     let handle = app.state::<AndroidBridge<R>>();
-    let res: serde_json::Value = handle
+    handle
         .inner()
         .0
         .run_mobile_plugin_async("installUpdate", serde_json::json!({ "version": version }))
         .await
-        .map_err(|e| format!("Kurulum ekranı açılamadı: {e}"))?;
-    // false: sistem kurulumu yerine "bilinmeyen uygulamalar" izin ekranı açıldı.
-    Ok(res.get("started").and_then(|v| v.as_bool()).unwrap_or(true))
+        .map_err(|e| format!("Kurulum ekranı açılamadı: {e}"))
+}
+
+#[cfg(target_os = "android")]
+#[tauri::command]
+async fn install_permission<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<bool, String> {
+    let handle = app.state::<AndroidBridge<R>>();
+    let res: serde_json::Value = handle
+        .inner()
+        .0
+        .run_mobile_plugin_async("installPermission", serde_json::json!({}))
+        .await
+        .map_err(|e| format!("Kurulum izni okunamadı: {e}"))?;
+    Ok(res.get("granted").and_then(|v| v.as_bool()).unwrap_or(false))
 }
 
 #[cfg(target_os = "android")]
@@ -614,7 +625,7 @@ async fn download_update<R: tauri::Runtime>(
 async fn apply_update<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     version: Option<String>,
-) -> Result<bool, String> {
+) -> Result<serde_json::Value, String> {
     apply_update_mobile(&app, version).await
 }
 
@@ -657,6 +668,12 @@ fn open_release_page() -> Result<(), String> {
     Err("Güncelleme bu platformda desteklenmiyor".to_string())
 }
 
+#[cfg(not(target_os = "android"))]
+#[tauri::command]
+fn install_permission() -> Result<bool, String> {
+    Ok(true)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(windows)]
@@ -674,6 +691,7 @@ pub fn run() {
             check_update,
             download_update,
             apply_update,
+            install_permission,
             open_release_page
         ])
         .run(tauri::generate_context!())

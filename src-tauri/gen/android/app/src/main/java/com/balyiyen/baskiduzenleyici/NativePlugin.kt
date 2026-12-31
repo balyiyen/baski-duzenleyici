@@ -1,10 +1,13 @@
 ﻿package com.balyiyen.baskiduzenleyici
 
 import android.app.Activity
-import android.content.ClipData
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -18,7 +21,7 @@ import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.util.Base64
 import androidx.activity.result.ActivityResult
-import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
@@ -37,9 +40,10 @@ import java.security.MessageDigest
  * - savePdf: sistemin "Belge kaydet" ekranıyla PDF kaydeder (content:// URI).
  * - printPdf: Android sistem yazdırma ekranını (yazıcılar + PDF olarak kaydet) açar.
  * - openUrl: dış bağlantıları sistem tarayıcısında açar.
- * - checkUpdate / downloadUpdate / installUpdate: GitHub Releases'taki APK'yı
- *   bulur, SHA-256 + paket + imza doğrulamasıyla indirir ve sistemin kurulum
- *   ekranını açar (uygulama içi güncelleme).
+ * - checkUpdate / downloadUpdate / installUpdate / installPermission: GitHub
+ *   Releases'taki APK'yı bulur, SHA-256 + paket + imza doğrulamasıyla indirir
+ *   ve PackageInstaller ile kurar. Android 12+'da sistem izin verirse sessizce
+ *   günceller; aksi halde sistemin kurulum onay ekranını açar.
  */
 @TauriPlugin
 class NativePlugin(private val activity: Activity) : Plugin(activity) {
@@ -504,6 +508,18 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
         }.start()
     }
 
+    private fun canInstallPackages(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            activity.packageManager.canRequestPackageInstalls()
+
+    /** Android 8+ "bilinmeyen uygulamalar" izninin verilip verilmediğini döner. */
+    @Command
+    fun installPermission(invoke: Invoke) {
+        val ret = JSObject()
+        ret.put("granted", canInstallPackages())
+        invoke.resolve(ret)
+    }
+
     @Command
     fun installUpdate(invoke: Invoke) {
         val version = optStr(invoke.getArgs(), "version")
@@ -528,12 +544,11 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
                     throw IllegalStateException("Güncelleme dosyası doğrulamadan geçemedi")
                 }
                 verifyApk(file, version)?.let { throw IllegalStateException(it) }
-                activity.runOnUiThread {
-                    try {
-                        // Android 8+: uygulamanın bilinmeyen kaynaklardan yükleme izni yoksa önce izin ekranını aç.
-                        val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                            !activity.packageManager.canRequestPackageInstalls()
-                        if (needsPermission) {
+
+                // Android 8+: uygulamanın bilinmeyen kaynaklardan yükleme izni yoksa önce ayar ekranını aç.
+                if (!canInstallPackages()) {
+                    activity.runOnUiThread {
+                        try {
                             val settings = Intent(
                                 android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                 Uri.parse("package:" + activity.packageName)
@@ -543,21 +558,129 @@ class NativePlugin(private val activity: Activity) : Plugin(activity) {
                             ret.put("started", false)
                             ret.put("needsPermission", true)
                             invoke.resolve(ret)
-                            return@runOnUiThread
+                        } catch (e: Exception) {
+                            invoke.reject(e.message ?: "Kurulum izni ekranı açılamadı")
                         }
-                        val uri = FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", file)
-                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                            setDataAndType(uri, "application/vnd.android.package-archive")
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                            clipData = ClipData.newRawUri("apk", uri)
-                        }
-                        activity.startActivity(intent)
-                        val ret = JSObject()
-                        ret.put("started", true)
-                        invoke.resolve(ret)
-                    } catch (e: Exception) {
-                        invoke.reject(e.message ?: "Kurulum ekranı açılamadı")
                     }
+                    return@Thread
+                }
+
+                // APK'yı PackageInstaller oturumuna yaz. Android 12+ (API 31+) ve izin
+                // verilmişse "kullanıcı işlemi gerekmez" istenir: sistem uygun görürse
+                // sessizce günceller; olmazsa onay ekranı için Intent gelir.
+                val installer = activity.packageManager.packageInstaller
+                val action = activity.packageName + ".UPDATE_INSTALL_STATUS"
+                val params = PackageInstaller.SessionParams(
+                    PackageInstaller.SessionParams.MODE_FULL_INSTALL
+                ).apply {
+                    setAppPackageName(activity.packageName)
+                    setSize(file.length())
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        setPackageSource(PackageInstaller.PACKAGE_SOURCE_OTHER)
+                    }
+                }
+                val sessionId = installer.createSession(params)
+                var session: PackageInstaller.Session? = null
+                var receiverRegistered = false
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context, intent: Intent) {
+                        val status = intent.getIntExtra(
+                            PackageInstaller.EXTRA_STATUS,
+                            PackageInstaller.STATUS_FAILURE
+                        )
+                        val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+                        unregister()
+                        when (status) {
+                            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                                val confirm: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                                }
+                                if (confirm == null) {
+                                    invoke.reject("Kurulum onay ekranı açılamadı")
+                                    return
+                                }
+                                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                try {
+                                    activity.startActivity(confirm)
+                                    val ret = JSObject()
+                                    ret.put("started", true)
+                                    ret.put("pendingUserAction", true)
+                                    invoke.resolve(ret)
+                                } catch (e: Exception) {
+                                    invoke.reject(e.message ?: "Kurulum ekranı açılamadı")
+                                }
+                            }
+                            PackageInstaller.STATUS_SUCCESS -> {
+                                val ret = JSObject()
+                                ret.put("started", true)
+                                ret.put("silent", true)
+                                invoke.resolve(ret)
+                            }
+                            else -> invoke.reject(message ?: "Kurulum başarısız (kod $status)")
+                        }
+                    }
+
+                    private fun unregister() {
+                        if (!receiverRegistered) return
+                        receiverRegistered = false
+                        try {
+                            activity.applicationContext.unregisterReceiver(this)
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+                try {
+                    ContextCompat.registerReceiver(
+                        activity.applicationContext,
+                        receiver,
+                        IntentFilter(action),
+                        ContextCompat.RECEIVER_NOT_EXPORTED
+                    )
+                    receiverRegistered = true
+                    session = installer.openSession(sessionId)
+                    file.inputStream().use { input ->
+                        session.openWrite("base.apk", 0, file.length()).use { out ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                out.write(buf, 0, n)
+                            }
+                            session.fsync(out)
+                        }
+                    }
+                    val statusIntent = Intent(action).setPackage(activity.packageName)
+                    // targetSdk 35+: commit() için PendingIntent mutable olmalı (sistem durum bilgisini ekler).
+                    val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0)
+                    val pending = PendingIntent.getBroadcast(activity, sessionId, statusIntent, flags)
+                    val opened = session
+                    activity.runOnUiThread {
+                        try {
+                            opened.commit(pending.intentSender)
+                            opened.close()
+                        } catch (e: Exception) {
+                            try { activity.applicationContext.unregisterReceiver(receiver) } catch (_: Exception) {}
+                            try { opened.abandon() } catch (_: Exception) {}
+                            try { opened.close() } catch (_: Exception) {}
+                            try { installer.abandonSession(sessionId) } catch (_: Exception) {}
+                            invoke.reject(e.message ?: "Kurulum başlatılamadı")
+                        }
+                    }
+                } catch (e: Exception) {
+                    if (receiverRegistered) {
+                        try { activity.applicationContext.unregisterReceiver(receiver) } catch (_: Exception) {}
+                    }
+                    try { session?.abandon() } catch (_: Exception) {}
+                    try { session?.close() } catch (_: Exception) {}
+                    try { installer.abandonSession(sessionId) } catch (_: Exception) {}
+                    throw e
                 }
             } catch (e: Exception) {
                 activity.runOnUiThread { invoke.reject(e.message ?: "Kurulum ekranı açılamadı") }

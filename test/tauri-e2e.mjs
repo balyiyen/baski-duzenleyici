@@ -155,6 +155,8 @@ try {
   if (upd.ok && upd.info.current !== pkg.version) throw new Error('check_update sürümü yanlış döndürdü');
 
   // 1d) Güncelle butonuna tıklama: denetim biter, buton eski hâline döner
+  // Açılıştaki otomatik denetim sürerken buton devre dışı olur; tıklamadan önce onu bekle.
+  await page.waitForSelector('#updateBtn:not([disabled])', { timeout: 30000 });
   await page.click('#updateBtn');
   const updClick = await waitFor(async () => {
     const s = await page.evaluate(() => ({

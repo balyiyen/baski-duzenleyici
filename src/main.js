@@ -196,7 +196,40 @@ const update = {
   info: null,
   lastError: '',
   autoTriedFor: '',
+  needsPermission: false,
 };
+
+let permissionWatch = null;
+let lastUpdateCheckAt = 0;
+
+function stopPermissionWatch() {
+  if (permissionWatch) {
+    clearInterval(permissionWatch);
+    permissionWatch = null;
+  }
+}
+
+// Android: ilk güncellemede "bilinmeyen uygulamalar" izni için açılan ayar
+// ekranından kullanıcı izin verip dönünce butona basmasına gerek kalmasın.
+function startPermissionWatch() {
+  stopPermissionWatch();
+  if (!isAndroid()) return;
+  permissionWatch = setInterval(async () => {
+    if (!update.needsPermission || update.phase !== 'ready') {
+      stopPermissionWatch();
+      return;
+    }
+    if (document.visibilityState === 'hidden') return;
+    try {
+      const granted = await invoke('install_permission');
+      if (granted && update.needsPermission && update.phase === 'ready') {
+        update.needsPermission = false;
+        stopPermissionWatch();
+        await applyStagedUpdate();
+      }
+    } catch { /* izin okunamazsa sonraki turda yeniden denenir */ }
+  }, 800);
+}
 
 const updateKey = (androidKey, desktopKey) => (isAndroid() ? androidKey : desktopKey);
 
@@ -227,25 +260,58 @@ function renderUpdateUi() {
 async function applyStagedUpdate() {
   if (!inTauri || update.phase === 'applying') return;
   update.phase = 'applying';
+  update.needsPermission = false;
+  stopPermissionWatch();
   renderUpdateUi();
   status(updateKey('updateApplyingStatusAndroid', 'updateApplyingStatus'), { latest: update.info?.latest || '' });
   try {
     // Durum mesajı görünsün diye kısa bekle; Windows'ta başarılıysa süreç yeni sürümle yeniden başlar.
     await new Promise((r) => setTimeout(r, isAndroid() ? 250 : 350));
-    const started = await invoke('apply_update', { version: update.info?.latest ?? null });
+    const res = await invoke('apply_update', { version: update.info?.latest ?? null });
     if (isAndroid()) {
-      // Android sistem kurulum ekranını açar; kullanıcı onaylarsa yeni sürüm kurulur.
-      // İlk güncellemede "bilinmeyen uygulamalar" izni yoksa izin ekranı açılır (started === false).
+      const r = res && typeof res === 'object' ? res : { started: res !== false };
       update.phase = 'ready';
+      if (r.needsPermission) {
+        // İlk güncellemede "bilinmeyen uygulamalar" izni yok: ayar ekranı açıldı.
+        // İzin verilip geri dönüldüğünde kurulum izleyici tarafından otomatik başlatılır.
+        update.needsPermission = true;
+        renderUpdateUi();
+        status('updateInstallPermissionNeeded');
+        startPermissionWatch();
+        return;
+      }
       renderUpdateUi();
-      status(started === false ? 'updateInstallPermissionNeeded' : 'updateInstallOpened');
+      if (r.silent) {
+        // Android 12+: sistem sessiz güncellemeye izin verdi; uygulama yeni sürümle açılır.
+        status('updateInstallingSilently', { latest: update.info?.latest || '' });
+      } else {
+        // Sistem onay ekranı açıldı (Android 11 ve altı ya da sistem izin vermediyse).
+        status('updateInstallOpened');
+      }
     }
   } catch (e) {
     update.phase = 'ready';
+    update.needsPermission = false;
+    stopPermissionWatch();
     update.lastError = String(e);
     renderUpdateUi();
     status('updateError', { msg: String(e) }, true);
   }
+}
+
+// Android: hazır güncelleme varsa ve ortada kaydedilmemiş iş yoksa buton göstermeden kur.
+function maybeAutoApplyStagedUpdate() {
+  if (!isAndroid() || !inTauri) return;
+  const latest = update.info?.latest || '';
+  if (update.phase !== 'ready' || update.needsPermission) return;
+  if (!latest || update.autoTriedFor === latest) return;
+  if (state.items.length || cropState) return;
+  update.autoTriedFor = latest;
+  setTimeout(() => {
+    if (update.phase === 'ready' && !update.needsPermission && !state.items.length && !cropState) {
+      applyStagedUpdate();
+    }
+  }, 500);
 }
 
 async function runUpdate({ manual = false } = {}) {
@@ -335,10 +401,34 @@ async function initUpdateUi() {
     }
   });
 
+  const autoCheck = () => {
+    if (!inTauri || update.phase !== 'idle') return;
+    lastUpdateCheckAt = Date.now();
+    runUpdate({ manual: false });
+  };
+
   // Açılışta sessizce denetle; internet yoksa/hata olursa kullanıcıyı rahatsız etme.
-  setTimeout(() => { if (update.phase === 'idle') runUpdate({ manual: false }); }, 1500);
+  setTimeout(autoCheck, 1500);
   // Uzun süre açık kalan uygulamada birkaç saatte bir yeniden denetle.
-  setInterval(() => { if (update.phase === 'idle' && !update.info?.hasUpdate) runUpdate({ manual: false }); }, 4 * 60 * 60 * 1000);
+  setInterval(() => { if (update.phase === 'idle' && !update.info?.hasUpdate) autoCheck(); }, 4 * 60 * 60 * 1000);
+
+  if (isAndroid()) {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      // İzin ekranından dönüldüyse izni hemen kontrol et (zamanlayıcıyı beklemeden).
+      if (update.needsPermission && update.phase === 'ready') {
+        invoke('install_permission').then((granted) => {
+          if (granted && update.needsPermission && update.phase === 'ready') {
+            update.needsPermission = false;
+            stopPermissionWatch();
+            applyStagedUpdate();
+          }
+        }).catch(() => {});
+      }
+      // Uygulama arka plandan dönünce güncellemeyi sessizce yeniden denetle (en fazla 15 dakikada bir).
+      if (update.phase === 'idle' && Date.now() - lastUpdateCheckAt > 15 * 60 * 1000) autoCheck();
+    });
+  }
 }
 
 /* ---------- Android karşılama menüsü, geri tuşu ve onay penceresi ---------- */
@@ -469,6 +559,8 @@ function closeEditorToMenu() {
   resetDocumentState();
   appView = 'menu';
   applyView();
+  // Belge kapatıldı; bekleyen güncelleme varsa artık kayıp riski yok, otomatik kur.
+  maybeAutoApplyStagedUpdate();
   if (menuHistoryPushed) {
     menuHistoryPushed = false;
     try { window.history.back(); } catch { /* yoksay */ }
