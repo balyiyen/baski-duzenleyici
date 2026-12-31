@@ -9,8 +9,8 @@
 <p align="center"><i>Place it on paper, print it.</i></p>
 
 <p align="center">
-  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.exe"><img alt="Download Windows .EXE" src="https://img.shields.io/badge/download-.EXE-2f66d8?style=for-the-badge"></a>
-  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.apk"><img alt="Download Android .APK" src="https://img.shields.io/badge/download-.APK-3ddc84?style=for-the-badge"></a>
+  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.1/Baski-Duzenleyici-v0.7.1.exe"><img alt="Download Windows .EXE" src="https://img.shields.io/badge/download-.EXE-2f66d8?style=for-the-badge"></a>
+  <a href="https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.1/Baski-Duzenleyici-v0.7.1.apk"><img alt="Download Android .APK" src="https://img.shields.io/badge/download-.APK-3ddc84?style=for-the-badge"></a>
 </p>
 
 <p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
@@ -34,13 +34,13 @@ A small tool that places PDF, JPG and PNG files and **text** anywhere on a sheet
 
 ## Install
 
-> **No install needed.** On Windows, download [`Baski-Duzenleyici-v0.7.0.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.exe) and double-click it; it opens in its own window. If the WebView2 runtime is missing, it is downloaded and installed automatically in the background on first launch — you don't need to do anything else. No Node.js required.
+> **No install needed.** On Windows, download [`Baski-Duzenleyici-v0.7.1.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.1/Baski-Duzenleyici-v0.7.1.exe) and double-click it; it opens in its own window. If the WebView2 runtime is missing, it is downloaded and installed automatically in the background on first launch — you don't need to do anything else. No Node.js required.
 
 Because the exe is unsigned, Windows SmartScreen may say "Windows protected your PC"; choose **More info → Run anyway**.
 
-**Android:** Download [`Baski-Duzenleyici-v0.7.0.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.apk) to your phone and open it; allow "Install unknown apps" if prompted. Requires Android 7.0 (API 24) or newer; supports arm64, armv7 and x86_64 devices. The app opens on a **welcome menu**; tap **📄 Load Document** to pick a file and enter the editor. Update checks and the version label live on the menu. In the editor the preview is on top, settings below, **Download PDF / Print** buttons in the bottom bar; pinch with two fingers to resize the document, and use **← Menu** at the top or the back button to return to the menu. File picking, PDF saving and printing use Android's own system screens. The APK is signed with a release key, so future versions are downloaded in-app and installed over it through the system installer (the first update asks for Android's "Install unknown apps" permission).
+**Android:** Download [`Baski-Duzenleyici-v0.7.1.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.1/Baski-Duzenleyici-v0.7.1.apk) to your phone and open it; allow "Install unknown apps" if prompted. Requires Android 7.0 (API 24) or newer; supports arm64, armv7 and x86_64 devices. The app opens on a **welcome menu**; tap **📄 Load Document** to pick a file and enter the editor. Update checks and the version label live on the menu. In the editor the preview is on top, settings below, **Download PDF / Print** buttons in the bottom bar; pinch with two fingers to resize the document, and use **← Menu** at the top or the back button to return to the menu. File picking, PDF saving and printing use Android's own system screens. The APK is signed with a release key, so future versions are downloaded in-app and installed over it through the system installer (the first update asks for Android's "Install unknown apps" permission).
 
-Downloads: [`Baski-Duzenleyici-v0.7.0.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.exe) (about 5.3 MB, Windows) · [`Baski-Duzenleyici-v0.7.0.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.0/Baski-Duzenleyici-v0.7.0.apk) (about 14.3 MB, Android).
+Downloads: [`Baski-Duzenleyici-v0.7.1.exe`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.1/Baski-Duzenleyici-v0.7.1.exe) (about 5.3 MB, Windows) · [`Baski-Duzenleyici-v0.7.1.apk`](https://github.com/balyiyen/baski-duzenleyici/releases/download/v0.7.1/Baski-Duzenleyici-v0.7.1.apk) (about 14.3 MB, Android).
 
 ### Updating
 

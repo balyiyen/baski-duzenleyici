@@ -189,6 +189,8 @@ html.android .update-btn, html.android .update-manual { min-height: 40px; paddin
 html.android .version-label { font-size: 12px; }
 html.android .back-btn { min-height: 40px; padding: 8px 12px; font-size: 12px; }
 html.android.view-menu header .hint { display: none; }
+/* Telegram bağlantısı yalnızca ana sayfada (karşılama menüsünde) görünür; düzenleyicide yer kaplamaz. */
+html.android.view-editor footer { display: none; }
 /* Önizleme alanında tarayıcı sayfa yakınlaştırması yerine belge iki parmakla ölçeklensin. */
 html.android .paper-wrap { touch-action: pan-x pan-y; }
 html.android .paper { touch-action: none; }
@@ -220,7 +222,7 @@ html.android #status:not(:empty) {
   pointer-events: none;
 }
 /* Düzenleyicide alttaki yapışkan PDF indir / Yazdır çubuğunun üstünde dursun. */
-html.android.view-editor #status:not(:empty) { bottom: 132px; }
+html.android.view-editor #status:not(:empty) { bottom: 84px; }
 @media (max-width: 760px) {
   html, body { overscroll-behavior: none; }
   #app { height: 100vh; height: 100dvh; }
@@ -300,7 +302,7 @@ html.android.view-editor #status:not(:empty) { bottom: 132px; }
   html.android .panel { padding: 8px 12px; }
   html.android .drop { padding: 8px 8px; }
   html.android .menu-view #status:not(:empty) { bottom: 52px; }
-  html.android.view-editor #status:not(:empty) { bottom: 128px; }
+  html.android.view-editor #status:not(:empty) { bottom: 84px; }
 }
 
 @media (max-width: 380px) {
