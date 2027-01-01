@@ -1,6 +1,6 @@
 {
   "name": "print-layout",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "type": "module",
   "description": "PDF ve görselleri kağıt üzerinde konumlandırıp yazdırılabilir PDF üreten basit araç",

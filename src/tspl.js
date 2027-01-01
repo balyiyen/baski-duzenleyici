@@ -44,6 +44,62 @@ export function packImageData(rgba, width, height, threshold = 150) {
   return { data: out, stride, width, height };
 }
 
+/**
+ * Gri tonlu görselleri Floyd–Steinberg hata dağıtımıyla 1-bit TSPL verisine çevirir.
+ * Koyu çekirdek (< solid) daima siyah, beyaz alan (> white) daima beyaz kalır;
+ * aradaki tonlar noktalama (dither) ile basılır. Ortalama karanlık korunur.
+ */
+export function packImageDataDithered(rgba, width, height, opts = {}) {
+  const solid = Number.isFinite(opts.solid) ? opts.solid : 96;
+  const white = Number.isFinite(opts.white) ? opts.white : 246;
+  const threshold = Number.isFinite(opts.threshold) ? opts.threshold : 128;
+  const stride = Math.ceil(width / 8);
+  const out = new Uint8Array(stride * height);
+  out.fill(0xff);
+  const lumaRow = new Float32Array(width);
+  const work = new Float32Array(width + 2);
+  const errNext = new Float32Array(width + 2);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      let r = rgba[i];
+      let g = rgba[i + 1];
+      let b = rgba[i + 2];
+      const a = rgba[i + 3];
+      if (a < 255) {
+        const f = a / 255;
+        r = r * f + 255 * (1 - f);
+        g = g * f + 255 * (1 - f);
+        b = b * f + 255 * (1 - f);
+      }
+      const luma = (r * 299 + g * 587 + b * 114) / 1000;
+      lumaRow[x] = luma;
+      work[x + 1] = luma + errNext[x + 1];
+    }
+    errNext.fill(0);
+    const leftToRight = (y & 1) === 0;
+    const d = leftToRight ? 1 : -1;
+    for (let k = 0; k < width; k++) {
+      const x = leftToRight ? k : width - 1 - k;
+      const w = x + 1;
+      const orig = lumaRow[x];
+      let black;
+      if (orig < solid) black = true;
+      else if (orig > white) black = false;
+      else black = work[w] < threshold;
+      const err = work[w] - (black ? 0 : 255);
+      work[w + d] += err * 7 / 16;
+      if (y + 1 < height) {
+        errNext[w - d] += err * 3 / 16;
+        errNext[w] += err * 5 / 16;
+        errNext[w + d] += err * 1 / 16;
+      }
+      if (black) out[y * stride + (x >> 3)] &= ~(0x80 >> (x & 7)) & 0xff;
+    }
+  }
+  return { data: out, stride, width, height };
+}
+
 /** Bayt dizisini base64'e çevirir (Tauri invoke için). */
 export function bytesToBase64(bytes) {
   let binary = '';
@@ -169,6 +225,27 @@ function drawCutLine(ctx, pl, pxPerMm) {
   ctx.restore();
 }
 
+/** Metin/kesim katmanını, ditherli görsel bitmap'in üzerine eşik kuralıyla bindirir. */
+function applyVectorOverlay(bits, rgba, width, height, threshold) {
+  const { data, stride } = bits;
+  for (let y = 0; y < height; y++) {
+    const row = y * stride;
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const a = rgba[i + 3];
+      if (a === 0) continue;
+      const idx = row + (x >> 3);
+      const mask = 0x80 >> (x & 7);
+      const bg = (data[idx] & mask) ? 255 : 0;
+      const f = a / 255;
+      const luma = (rgba[i] * 299 + rgba[i + 1] * 587 + rgba[i + 2] * 114) / 1000;
+      const composite = bg * (1 - f) + luma * f;
+      if (composite < threshold) data[idx] &= ~mask & 0xff;
+      else data[idx] |= mask;
+    }
+  }
+}
+
 /** Sayfa düzenini 203 dpi 1-bit TSPL bitmap sayfalarına çevirir (her sayfa bir etiket). */
 export async function renderLabelBitmaps({
   items, paper, mode = 'separate', grid = {}, cutMarks = false, threshold = 150,
@@ -196,20 +273,54 @@ export async function renderLabelBitmaps({
   }));
 
   const bitmaps = [];
+  const stride = Math.ceil(widthDots / 8);
   for (const list of pages) {
-    const canvas = document.createElement('canvas');
-    canvas.width = widthDots;
-    canvas.height = heightDots;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, widthDots, heightDots);
-    for (const pl of list) {
-      if (pl.item.type === 'text') drawTextPlacement(ctx, pl.item, pl, pxPerMm);
-      else drawImagePlacement(ctx, images.get(pl.item.baseDataUrl || pl.item.dataUrl), pl.item, pl, pxPerMm);
-      if (cutMarks) drawCutLine(ctx, pl, pxPerMm);
+    const hasImages = list.some((p) => p.item.type !== 'text');
+    const hasVector = cutMarks || list.some((p) => p.item.type === 'text');
+    let bits;
+    if (hasImages) {
+      const canvas = document.createElement('canvas');
+      canvas.width = widthDots;
+      canvas.height = heightDots;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, widthDots, heightDots);
+      for (const pl of list) {
+        if (pl.item.type === 'text') continue;
+        drawImagePlacement(ctx, images.get(pl.item.baseDataUrl || pl.item.dataUrl), pl.item, pl, pxPerMm);
+      }
+      const imgData = ctx.getImageData(0, 0, widthDots, heightDots);
+      // Görseller noktalanarak (dither) basılır: gri tonlar ve ince gölgeler korunur.
+      bits = packImageDataDithered(imgData.data, widthDots, heightDots);
+    } else {
+      const data = new Uint8Array(stride * heightDots);
+      data.fill(0xff);
+      bits = { data, stride, width: widthDots, height: heightDots };
     }
-    const imgData = ctx.getImageData(0, 0, widthDots, heightDots);
-    bitmaps.push(packImageData(imgData.data, widthDots, heightDots, threshold));
+    if (hasVector) {
+      const canvas = document.createElement('canvas');
+      canvas.width = widthDots;
+      canvas.height = heightDots;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (hasImages) {
+        ctx.clearRect(0, 0, widthDots, heightDots);
+      } else {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, widthDots, heightDots);
+      }
+      for (const pl of list) {
+        if (pl.item.type === 'text') drawTextPlacement(ctx, pl.item, pl, pxPerMm);
+        if (cutMarks) drawCutLine(ctx, pl, pxPerMm);
+      }
+      const vecData = ctx.getImageData(0, 0, widthDots, heightDots);
+      if (hasImages) {
+        // Metin ve kesim çizgileri keskin eşikle görselin üzerine bindirilir.
+        applyVectorOverlay(bits, vecData.data, widthDots, heightDots, threshold);
+      } else {
+        bits = packImageData(vecData.data, widthDots, heightDots, threshold);
+      }
+    }
+    bitmaps.push(bits);
   }
   return bitmaps;
 }

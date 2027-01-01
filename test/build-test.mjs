@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPdf, layoutPages, tilePlacements, computeSize, applyGrid, naturalSize, printHtml } from '../src/core.js';
 import {
-  packImageData, buildLabelJob, buildCalibrationJob, formatTsplMm, bytesToBase64,
+  packImageData, packImageDataDithered, buildLabelJob, buildCalibrationJob, formatTsplMm, bytesToBase64,
 } from '../src/tspl.js';
 import { TEST_PNG } from './fixture.mjs';
 
@@ -141,6 +141,43 @@ const p60 = { w: 60, h: 40 };
 const blank = packImageData(new Uint8Array(480 * 320 * 4).fill(255), 480, 320);
 assert(blank.stride === 60 && blank.height === 320 && blank.data.length === 60 * 320, '60x40 TSPL bitmap boyutu hatalı');
 assert(blank.data.every((b) => b === 0xff), 'boş TSPL bitmap tamamı 1 olmalı');
+
+// 9b) Ditherli TSPL: koyu/beyaz uçlar sabit kalır, gri tonlar ortalamayı korur
+const dithered = packImageDataDithered(rgba([
+  [[0, 0, 0, 255], [255, 255, 255, 255]],
+  [[255, 255, 255, 255], [0, 0, 0, 255]],
+]), 2, 2);
+assert(dithered.stride === 1 && dithered.data[0] === 0x7f && dithered.data[1] === 0xbf, 'ditherli TSPL bit polaritesi hatalı');
+const transparentDither = packImageDataDithered(rgba([
+  [[0, 0, 0, 0], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255],
+   [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]],
+]), 8, 1);
+assert(transparentDither.data[0] === 0x80, 'ditherli TSPL saydam piksel beyaz olmalı');
+// 64x32 orta gri (%50) alan: siyah nokta oranı ~%50, her satırda hem siyah hem beyaz
+const grayW = 64, grayH = 32;
+const gray = new Uint8Array(grayW * grayH * 4);
+for (let i = 0; i < grayW * grayH; i++) gray.set([128, 128, 128, 255], i * 4);
+const grayBits = packImageDataDithered(gray, grayW, grayH);
+assert(grayBits.stride === 8 && grayBits.data.length === 8 * grayH, 'ditherli bitmap boyutu hatalı');
+let blackDots = 0;
+for (let y = 0; y < grayH; y++) {
+  for (let x = 0; x < grayW; x++) {
+    if ((grayBits.data[y * 8 + (x >> 3)] & (0x80 >> (x & 7))) === 0) blackDots++;
+  }
+}
+const grayRatio = blackDots / (grayW * grayH);
+assert(grayRatio > 0.4 && grayRatio < 0.6, `ditherli gri oranı beklenmedik: ${grayRatio.toFixed(3)}`);
+// Koyu çekirdek (< solid) komşu hatadan bağımsız daima siyah
+const coreRow = new Uint8Array(8 * 4);
+[[127, 127, 127], [95, 95, 95], [247, 247, 247], [255, 255, 255], [128, 128, 128], [128, 128, 128], [128, 128, 128], [128, 128, 128]]
+  .forEach(([v], x) => coreRow.set([v, v, v, 255], x * 4));
+const coreBits = packImageDataDithered(coreRow, 8, 1);
+const bitAt = (arr, x) => (arr[0] & (0x80 >> x)) === 0;
+assert(bitAt(coreBits.data, 1) === true, 'ditherli TSPL koyu çekirdek siyah kalmalı');
+assert(bitAt(coreBits.data, 2) === false && bitAt(coreBits.data, 3) === false, 'ditherli TSPL beyaz alan beyaz kalmalı');
+// 480x320 boş (beyaz) alan: tamamı beyaz
+const blankDither = packImageDataDithered(new Uint8Array(480 * 320 * 4).fill(255), 480, 320);
+assert(blankDither.stride === 60 && blankDither.data.every((b) => b === 0xff), 'boş ditherli bitmap tamamı 1 olmalı');
 
 // 10) TSPL iş komutları: SIZE/GAP/DIRECTION/REFERENCE/DENSITY/SPEED/CLS/BITMAP/PRINT
 const paper100 = { w: 100, h: 150 };
