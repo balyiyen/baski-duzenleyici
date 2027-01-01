@@ -178,6 +178,26 @@ assert(bitAt(coreBits.data, 2) === false && bitAt(coreBits.data, 3) === false, '
 // 480x320 boş (beyaz) alan: tamamı beyaz
 const blankDither = packImageDataDithered(new Uint8Array(480 * 320 * 4).fill(255), 480, 320);
 assert(blankDither.stride === 60 && blankDither.data.every((b) => b === 0xff), 'boş ditherli bitmap tamamı 1 olmalı');
+// 9c) Unsharp mask: yumuşak ince çizgi dither öncesi keskinleşir (daha çok siyah nokta)
+const sw = 64, sh = 16;
+const soft = new Uint8Array(sw * sh * 4).fill(255);
+for (let y = 0; y < sh; y++) {
+  for (let x = 0; x < sw; x++) {
+    if (Math.abs(x - 32) <= 1) soft.set([150, 150, 150, 255], (y * sw + x) * 4);
+  }
+}
+const countBlack = (bits, w, h) => {
+  let c = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if ((bits.data[y * bits.stride + (x >> 3)] & (0x80 >> (x & 7))) === 0) c++;
+    }
+  }
+  return c;
+};
+const sharpBits = packImageDataDithered(soft, sw, sh);
+const plainBits = packImageDataDithered(soft, sw, sh, { sharpenAmount: 0 });
+assert(countBlack(sharpBits, sw, sh) > countBlack(plainBits, sw, sh), 'unsharp mask ince çizgiyi keskinleştirmeli');
 
 // 10) TSPL iş komutları: SIZE/GAP/DIRECTION/REFERENCE/DENSITY/SPEED/CLS/BITMAP/PRINT
 const paper100 = { w: 100, h: 150 };

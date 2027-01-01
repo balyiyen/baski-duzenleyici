@@ -45,36 +45,92 @@ export function packImageData(rgba, width, height, threshold = 150) {
 }
 
 /**
+ * Parlaklık katmanına ayrılabilir Gauss bulanıklığı ile hafif unsharp mask uygular
+ * (yerinde). İnce mimari hatları belirginleştirip dither öncesi kenarları keskinleştirir.
+ */
+function sharpenLuma(luma, width, height, amount, sigma) {
+  const radius = Math.max(1, Math.ceil(sigma * 3));
+  const kernel = new Float32Array(radius * 2 + 1);
+  let sum = 0;
+  for (let k = -radius; k <= radius; k++) {
+    const w = Math.exp(-(k * k) / (2 * sigma * sigma));
+    kernel[k + radius] = w;
+    sum += w;
+  }
+  for (let k = 0; k < kernel.length; k++) kernel[k] /= sum;
+  const n = width * height;
+  const tmp = new Float32Array(n);
+  for (let y = 0; y < height; y++) {
+    const off = y * width;
+    for (let x = 0; x < width; x++) {
+      let acc = 0;
+      for (let k = -radius; k <= radius; k++) {
+        let sx = x + k;
+        if (sx < 0) sx = 0;
+        else if (sx >= width) sx = width - 1;
+        acc += luma[off + sx] * kernel[k + radius];
+      }
+      tmp[off + x] = acc;
+    }
+  }
+  const col = new Float32Array(height);
+  for (let x = 0; x < width; x++) {
+    for (let y = 0; y < height; y++) {
+      let acc = 0;
+      for (let k = -radius; k <= radius; k++) {
+        let sy = y + k;
+        if (sy < 0) sy = 0;
+        else if (sy >= height) sy = height - 1;
+        acc += tmp[sy * width + x] * kernel[k + radius];
+      }
+      col[y] = acc;
+    }
+    for (let y = 0; y < height; y++) {
+      const idx = y * width + x;
+      const v = luma[idx] + amount * (luma[idx] - col[y]);
+      luma[idx] = v < 0 ? 0 : v > 255 ? 255 : v;
+    }
+  }
+}
+
+/**
  * Gri tonlu görselleri Floyd–Steinberg hata dağıtımıyla 1-bit TSPL verisine çevirir.
  * Koyu çekirdek (< solid) daima siyah, beyaz alan (> white) daima beyaz kalır;
  * aradaki tonlar noktalama (dither) ile basılır. Ortalama karanlık korunur.
+ * Dither öncesi hafif unsharp mask ince çizgileri keskinleştirir (sharpenAmount: 0 kapatır).
  */
 export function packImageDataDithered(rgba, width, height, opts = {}) {
   const solid = Number.isFinite(opts.solid) ? opts.solid : 96;
   const white = Number.isFinite(opts.white) ? opts.white : 246;
   const threshold = Number.isFinite(opts.threshold) ? opts.threshold : 128;
+  const sharpenAmount = Number.isFinite(opts.sharpenAmount) ? opts.sharpenAmount : 0.7;
+  const sharpenSigma = Number.isFinite(opts.sharpenSigma) && opts.sharpenSigma > 0
+    ? opts.sharpenSigma : 1.3;
   const stride = Math.ceil(width / 8);
   const out = new Uint8Array(stride * height);
   out.fill(0xff);
-  const lumaRow = new Float32Array(width);
+  const n = width * height;
+  const luma = new Float32Array(n);
+  for (let p = 0, i = 0; p < n; p++, i += 4) {
+    let r = rgba[i];
+    let g = rgba[i + 1];
+    let b = rgba[i + 2];
+    const a = rgba[i + 3];
+    if (a < 255) {
+      const f = a / 255;
+      r = r * f + 255 * (1 - f);
+      g = g * f + 255 * (1 - f);
+      b = b * f + 255 * (1 - f);
+    }
+    luma[p] = (r * 299 + g * 587 + b * 114) / 1000;
+  }
+  if (sharpenAmount > 0) sharpenLuma(luma, width, height, sharpenAmount, sharpenSigma);
   const work = new Float32Array(width + 2);
   const errNext = new Float32Array(width + 2);
   for (let y = 0; y < height; y++) {
+    const rowOff = y * width;
     for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4;
-      let r = rgba[i];
-      let g = rgba[i + 1];
-      let b = rgba[i + 2];
-      const a = rgba[i + 3];
-      if (a < 255) {
-        const f = a / 255;
-        r = r * f + 255 * (1 - f);
-        g = g * f + 255 * (1 - f);
-        b = b * f + 255 * (1 - f);
-      }
-      const luma = (r * 299 + g * 587 + b * 114) / 1000;
-      lumaRow[x] = luma;
-      work[x + 1] = luma + errNext[x + 1];
+      work[x + 1] = luma[rowOff + x] + errNext[x + 1];
     }
     errNext.fill(0);
     const leftToRight = (y & 1) === 0;
@@ -82,7 +138,7 @@ export function packImageDataDithered(rgba, width, height, opts = {}) {
     for (let k = 0; k < width; k++) {
       const x = leftToRight ? k : width - 1 - k;
       const w = x + 1;
-      const orig = lumaRow[x];
+      const orig = luma[rowOff + x];
       let black;
       if (orig < solid) black = true;
       else if (orig > white) black = false;
