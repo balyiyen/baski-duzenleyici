@@ -6,6 +6,10 @@ import {
   normalizeCrop, isFullCrop, FULL_CROP, TEXT_FONT, safeColor, textLayout,
 } from './core.js';
 import { filesToItems, outputDataUrl, thumbnail } from './importer.js';
+import {
+  renderLabelBitmaps, buildLabelJob, buildCalibrationJob, bytesToBase64,
+  formatTsplMm, TSPL_DOTS_PER_MM, TSPL_MAX_WIDTH_MM, TSPL_MAX_LENGTH_MM,
+} from './tspl.js';
 import { getLang, t, initLang, onLangChange } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -762,6 +766,7 @@ function syncControls() {
   syncCropControls();
   syncTextControls();
   syncPrintHint();
+  syncTsplUi();
 }
 
 function revealItem(id) {
@@ -1729,6 +1734,372 @@ function applyScaleChange() {
   updateTileInfo();
 }
 
+/* ---------- TSPL etiket yazıcısı ---------- */
+
+const TSPL_STORAGE_KEY = 'baski-duzenleyici-tspl';
+const tspl = {
+  conn: 'windows', // 'windows' (RAW kuyruk) | 'network' (TCP 9100)
+  printer: '',
+  host: '',
+  port: 9100,
+  media: 'gap', // 'gap' | 'continuous'
+  gap: 2,
+  density: 8,
+  speed: 4,
+  autoCal: true,
+  calibrated: {}, // kalibrasyon imzası -> true
+  printers: [],
+  busy: false,
+};
+
+function loadTsplSettings() {
+  try {
+    const raw = localStorage.getItem(TSPL_STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object') return;
+    if (saved.conn === 'windows' || saved.conn === 'network') tspl.conn = saved.conn;
+    if (typeof saved.printer === 'string') tspl.printer = saved.printer;
+    if (typeof saved.host === 'string') tspl.host = saved.host;
+    const port = Number(saved.port);
+    if (Number.isInteger(port) && port >= 1 && port <= 65535) tspl.port = port;
+    if (saved.media === 'gap' || saved.media === 'continuous') tspl.media = saved.media;
+    const gap = Number(saved.gap);
+    if (Number.isFinite(gap) && gap >= 0 && gap <= 25.4) tspl.gap = gap;
+    const dens = Number(saved.density);
+    if (Number.isFinite(dens) && dens >= 1 && dens <= 15) tspl.density = Math.round(dens);
+    const spd = Number(saved.speed);
+    if (Number.isFinite(spd) && spd >= 1 && spd <= 10) tspl.speed = Math.round(spd);
+    if (typeof saved.autoCal === 'boolean') tspl.autoCal = saved.autoCal;
+    if (saved.calibrated && typeof saved.calibrated === 'object') tspl.calibrated = saved.calibrated;
+  } catch { /* bozuk/erişilemeyen ayar yoksayılır */ }
+}
+
+function saveTsplSettings() {
+  try {
+    localStorage.setItem(TSPL_STORAGE_KEY, JSON.stringify({
+      conn: tspl.conn,
+      printer: tspl.printer,
+      host: tspl.host,
+      port: tspl.port,
+      media: tspl.media,
+      gap: tspl.gap,
+      density: tspl.density,
+      speed: tspl.speed,
+      autoCal: tspl.autoCal,
+      calibrated: tspl.calibrated,
+    }));
+  } catch { /* gizli mod / depolama dolu */ }
+}
+
+function tsplTargetKey() {
+  return tspl.conn === 'network'
+    ? `net:${tspl.host.trim().toLowerCase()}:${tspl.port}`
+    : `win:${tspl.printer.trim().toLowerCase()}`;
+}
+
+// Yazıcı + medya + etiket ölçüsü değişince sensörün yeniden kalibre edilmesi gerekir.
+function tsplCalKey() {
+  const p = paper();
+  return `${tsplTargetKey()}|${tspl.media}|${formatTsplMm(p.w)}x${formatTsplMm(p.h)}`;
+}
+
+function pickPrinter(list) {
+  const usable = list.filter((p) => !p.offline);
+  const re = /xprinter|xp-?\d/i;
+  const named = (arr) => arr.find((p) => re.test(p.name || ''));
+  return named(usable)
+    || usable.find((p) => p.isDefault)
+    || named(list)
+    || list.find((p) => p.isDefault)
+    || usable[0]
+    || list[0]
+    || null;
+}
+
+function updateTsplPrinterWarn() {
+  const warn = $('tsplPrinterWarn');
+  if (!warn) return;
+  if (tspl.conn !== 'windows') {
+    warn.hidden = true;
+    return;
+  }
+  const cur = tspl.printers.find((p) => p.name === tspl.printer);
+  if (!tspl.printers.length) {
+    warn.hidden = false;
+    warn.textContent = t('tsplPrintersEmpty');
+  } else if (cur && cur.offline) {
+    warn.hidden = false;
+    warn.textContent = t('tsplPrinterOffline', { name: cur.name });
+  } else {
+    warn.hidden = true;
+    warn.textContent = '';
+  }
+}
+
+function renderTsplPrinters() {
+  const sel = $('tsplPrinter');
+  if (!sel) return;
+  const list = tspl.printers;
+  if (list.length && !list.some((p) => p.name === tspl.printer)) {
+    const picked = pickPrinter(list);
+    tspl.printer = picked ? picked.name : '';
+    saveTsplSettings();
+  }
+  sel.innerHTML = '';
+  for (const p of list) {
+    const o = document.createElement('option');
+    o.value = p.name;
+    o.textContent = p.offline ? `⚠ ${p.name}` : p.name;
+    sel.appendChild(o);
+  }
+  if (tspl.printer && !list.some((p) => p.name === tspl.printer)) {
+    const o = document.createElement('option');
+    o.value = tspl.printer;
+    o.textContent = tspl.printer;
+    sel.appendChild(o);
+  }
+  sel.value = tspl.printer;
+  updateTsplPrinterWarn();
+}
+
+async function refreshTsplPrinters() {
+  if (!inTauri || isAndroid()) {
+    tspl.printers = [];
+    renderTsplPrinters();
+    return;
+  }
+  try {
+    const list = await invoke('list_printers');
+    tspl.printers = Array.isArray(list) ? list : [];
+  } catch {
+    tspl.printers = [];
+  }
+  renderTsplPrinters();
+  updateTsplPrinterWarn();
+}
+
+function updateTsplCalState() {
+  const el = $('tsplCalState');
+  if (!el) return;
+  const isCal = tspl.media !== 'continuous' && !!tspl.calibrated[tsplCalKey()];
+  if (tspl.media === 'continuous') el.textContent = t('tsplCalNotNeeded');
+  else if (isCal) el.textContent = t('tsplCalSaved');
+  else if (tspl.autoCal) el.textContent = t('tsplCalPending');
+  else el.textContent = t('tsplCalOff');
+  el.classList.toggle('tspl-cal-ok', isCal);
+}
+
+function syncTsplUi() {
+  const section = $('tsplSection');
+  if (!section) return;
+  section.hidden = !inTauri;
+  if (!inTauri) return;
+  const conn = $('tsplConn');
+  if (conn.value !== tspl.conn) conn.value = tspl.conn;
+  $('tsplWindowsWrap').hidden = tspl.conn !== 'windows';
+  $('tsplNetworkWrap').hidden = tspl.conn !== 'network';
+  const media = $('tsplMedia');
+  if (media.value !== tspl.media) media.value = tspl.media;
+  $('tsplGapWrap').hidden = tspl.media === 'continuous';
+  const host = $('tsplHost');
+  if (host.value !== tspl.host) host.value = tspl.host;
+  const port = $('tsplPort');
+  if (port.value !== String(tspl.port)) port.value = String(tspl.port);
+  const gap = $('tsplGap');
+  if (gap.value !== String(tspl.gap)) gap.value = String(tspl.gap);
+  const dens = $('tsplDensity');
+  if (dens.value !== String(tspl.density)) dens.value = String(tspl.density);
+  const spd = $('tsplSpeed');
+  if (spd.value !== String(tspl.speed)) spd.value = String(tspl.speed);
+  $('tsplAutoCal').checked = !!tspl.autoCal;
+  updateTsplCalState();
+
+  const sizeEl = $('tsplSizeInfo');
+  if (sizeEl) {
+    const p = paper();
+    const wErr = p.w > TSPL_MAX_WIDTH_MM;
+    const hErr = p.h > TSPL_MAX_LENGTH_MM;
+    sizeEl.classList.toggle('tspl-warn', wErr || hErr);
+    if (wErr) sizeEl.textContent = t('tsplTooWide', { w: formatTsplMm(p.w) });
+    else if (hErr) sizeEl.textContent = t('tsplTooLong', { h: formatTsplMm(p.h) });
+    else {
+      sizeEl.textContent = t('tsplSizeInfo', {
+        w: formatTsplMm(p.w),
+        h: formatTsplMm(p.h),
+        dw: Math.round(p.w * TSPL_DOTS_PER_MM),
+        dh: Math.round(p.h * TSPL_DOTS_PER_MM),
+      });
+    }
+  }
+  $('tsplCalibrate').disabled = tspl.busy;
+  $('tsplPrint').disabled = tspl.busy;
+  updateTsplPrinterWarn();
+}
+
+function tsplPaperIssue() {
+  const p = paper();
+  if (p.w > TSPL_MAX_WIDTH_MM) return { key: 'tsplTooWide', vars: { w: formatTsplMm(p.w) } };
+  if (p.h > TSPL_MAX_LENGTH_MM) return { key: 'tsplTooLong', vars: { h: formatTsplMm(p.h) } };
+  return null;
+}
+
+function tsplTargetIssue() {
+  if (tspl.conn === 'network') {
+    return tspl.host.trim() ? null : { key: 'tsplHostRequired' };
+  }
+  return tspl.printer.trim() ? null : { key: 'tsplNoPrinter' };
+}
+
+async function sendTsplBytes(bytes) {
+  const data = bytesToBase64(bytes);
+  if (tspl.conn === 'network') {
+    await invoke('tspl_net_print', { host: tspl.host.trim(), port: tspl.port, data });
+  } else {
+    await invoke('tspl_raw_print', { printer: tspl.printer, data });
+  }
+}
+
+const tsplErrorText = (e) => String((e && e.message) ? e.message : e);
+
+async function tsplCalibrate() {
+  if (tspl.busy) return;
+  if (tspl.media === 'continuous') return status('tsplCalNotNeeded', {}, true);
+  const issue = tsplTargetIssue();
+  if (issue) return status(issue.key, {}, true);
+  const bytes = buildCalibrationJob({ mediaType: tspl.media });
+  if (!bytes.length) return status('tsplCalNotNeeded', {}, true);
+  tspl.busy = true;
+  syncTsplUi();
+  const p = paper();
+  try {
+    status('tsplCalibrating');
+    await sendTsplBytes(bytes);
+    tspl.calibrated[tsplCalKey()] = true;
+    saveTsplSettings();
+    status('tsplCalibrated', { w: formatTsplMm(p.w), h: formatTsplMm(p.h) });
+  } catch (e) {
+    status('tsplError', { msg: tsplErrorText(e) }, true);
+  } finally {
+    tspl.busy = false;
+    syncTsplUi();
+  }
+}
+
+async function tsplPrint() {
+  if (tspl.busy) return;
+  if (!state.items.length) return status('addFileFirst', {}, true);
+  const paperIssue = tsplPaperIssue();
+  if (paperIssue) return status(paperIssue.key, paperIssue.vars, true);
+  const issue = tsplTargetIssue();
+  if (issue) return status(issue.key, {}, true);
+  tspl.busy = true;
+  syncTsplUi();
+  const p = paper();
+  const vars = { w: formatTsplMm(p.w), h: formatTsplMm(p.h) };
+  try {
+    status('tsplPreparing');
+    const bitmaps = await renderLabelBitmaps({
+      items: state.items,
+      paper: p,
+      mode: state.mode,
+      grid: state.grid,
+      cutMarks: state.cutMarks,
+    });
+    const job = buildLabelJob({
+      bitmaps,
+      paper: p,
+      mediaType: tspl.media,
+      gapMm: tspl.gap,
+      density: tspl.density,
+      speed: tspl.speed,
+    });
+    const calKey = tsplCalKey();
+    let didCal = false;
+    if (tspl.autoCal && tspl.media !== 'continuous' && !tspl.calibrated[calKey]) {
+      status('tsplCalibratingPrint');
+      await sendTsplBytes(buildCalibrationJob({ mediaType: tspl.media }));
+      didCal = true;
+      tspl.calibrated[calKey] = true;
+      saveTsplSettings();
+    }
+    status('tsplPrinting');
+    await sendTsplBytes(job);
+    status(didCal ? 'tsplCalibratedPrinted' : 'tsplSent', vars);
+  } catch (e) {
+    status('tsplError', { msg: tsplErrorText(e) }, true);
+  } finally {
+    tspl.busy = false;
+    syncTsplUi();
+  }
+}
+
+function initTspl() {
+  if (!inTauri) return;
+  loadTsplSettings();
+  if (isAndroid()) {
+    const winOpt = $('tsplConn').querySelector('option[value=windows]');
+    if (winOpt) winOpt.remove();
+    tspl.conn = 'network';
+  }
+  $('tsplConn').addEventListener('change', () => {
+    tspl.conn = $('tsplConn').value === 'network' ? 'network' : 'windows';
+    saveTsplSettings();
+    syncTsplUi();
+  });
+  $('tsplPrinter').addEventListener('change', () => {
+    tspl.printer = $('tsplPrinter').value;
+    saveTsplSettings();
+    updateTsplPrinterWarn();
+    updateTsplCalState();
+  });
+  $('tsplRefresh').addEventListener('click', async () => {
+    if (tspl.busy) return;
+    $('tsplRefresh').disabled = true;
+    try {
+      await refreshTsplPrinters();
+      syncTsplUi();
+    } finally {
+      $('tsplRefresh').disabled = false;
+    }
+  });
+  $('tsplHost').addEventListener('input', () => {
+    tspl.host = $('tsplHost').value.trim();
+    saveTsplSettings();
+    updateTsplCalState();
+  });
+  const bindNumber = (id, key, min, max, fallback, integer = false) => {
+    $(id).addEventListener('change', () => {
+      let n = Number($(id).value);
+      if (!Number.isFinite(n)) n = fallback;
+      n = Math.min(max, Math.max(min, n));
+      if (integer) n = Math.round(n);
+      tspl[key] = n;
+      $(id).value = String(n);
+      saveTsplSettings();
+      syncTsplUi();
+    });
+  };
+  bindNumber('tsplPort', 'port', 1, 65535, 9100, true);
+  bindNumber('tsplGap', 'gap', 0, 25.4, 2);
+  bindNumber('tsplDensity', 'density', 1, 15, 8, true);
+  bindNumber('tsplSpeed', 'speed', 1, 10, 4, true);
+  $('tsplMedia').addEventListener('change', () => {
+    tspl.media = $('tsplMedia').value === 'continuous' ? 'continuous' : 'gap';
+    saveTsplSettings();
+    syncTsplUi();
+  });
+  $('tsplAutoCal').addEventListener('change', () => {
+    tspl.autoCal = !!$('tsplAutoCal').checked;
+    saveTsplSettings();
+    updateTsplCalState();
+  });
+  $('tsplCalibrate').addEventListener('click', () => { tsplCalibrate(); });
+  $('tsplPrint').addEventListener('click', () => { tsplPrint(); });
+  syncTsplUi();
+  if (!isAndroid()) refreshTsplPrinters();
+}
+
 /* ---------- init ---------- */
 
 async function createPdfBytes() {
@@ -1778,6 +2149,7 @@ async function init() {
   initLang();
   renderPaperOptions();
   $('paperPreset').value = state.preset;
+  initTspl();
 
   const drop = $('drop');
   drop.addEventListener('click', () => $('file').click());

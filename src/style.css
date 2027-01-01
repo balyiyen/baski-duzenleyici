@@ -37,7 +37,7 @@ footer .telegram:hover { background: #1c8ec4; }
 .panel .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
 .panel .row label { display: flex; align-items: center; gap: 6px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-select, input[type=number] { width: 100%; padding: 6px 8px; border: 1px solid #ccd2dd; border-radius: 6px; font-size: 13px; margin-top: 3px; background: #fff; }
+select, input[type=number], input[type=text] { width: 100%; padding: 6px 8px; border: 1px solid #ccd2dd; border-radius: 6px; font-size: 13px; margin-top: 3px; background: #fff; }
 select:focus, input:focus { outline: 2px solid #7aa5ff; border-color: #7aa5ff; }
 textarea { width: 100%; padding: 6px 8px; border: 1px solid #ccd2dd; border-radius: 6px; font-size: 13px; margin-top: 3px; font-family: inherit; resize: vertical; min-height: 52px; background: #fff; }
 textarea:focus { outline: 2px solid #7aa5ff; border-color: #7aa5ff; }
@@ -73,7 +73,18 @@ button.wide.danger-outline:hover { background: #fdf3f2; }
 .seg button.active, .seg button.primary { background: #2f66d8; color: #fff; border-color: #2f66d8; }
 .seg button.primary:hover:not(:disabled) { background: #2556ba; }
 button.wide { width: 100%; margin-top: 8px; padding: 7px; border: 1px solid #ccd2dd; border-radius: 6px; background: #fff; cursor: pointer; font-size: 12px; }
-button.wide:hover { background: #f4f7fc; }
+button.wide:hover:not(:disabled) { background: #f4f7fc; }
+button.wide:disabled { opacity: .5; cursor: default; }
+.tspl-adv { margin-top: 8px; font-size: 12px; }
+.tspl-adv summary { cursor: pointer; color: #5a6275; padding: 4px 0; }
+.tspl-adv .grid2 { margin-top: 4px; }
+#tsplPrinterWarn { color: #9a6700; opacity: 1; }
+#tsplSizeInfo.tspl-warn { color: #b3261e; opacity: 1; }
+#tsplCalState.tspl-cal-ok { color: #1f7a43; opacity: 1; }
+.tspl-actions { display: flex; flex-direction: column; }
+.tspl-actions button.primary { background: #2f66d8; border-color: #2f66d8; color: #fff; font-weight: 600; }
+.tspl-actions button.primary:hover:not(:disabled) { background: #2556ba; }
+#tsplSection .row { font-size: 12px; }
 .actions { display: flex; gap: 8px; padding: 12px 0 4px; }
 .actions button { flex: 1; padding: 10px 6px; border: 0; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px; }
 .actions .primary { background: #2f66d8; color: #fff; }
@@ -164,7 +175,7 @@ html.android .panel label { font-size: 13px; }
 html.android .panel .row { min-height: 44px; }
 html.android .panel .row label { flex: 1 1 0; }
 html.android .panel input[type=checkbox], html.android .panel input[type=radio] { width: 20px; height: 20px; flex: none; }
-html.android select, html.android input[type=number], html.android textarea { font-size: 16px; min-height: 40px; }
+html.android select, html.android input[type=number], html.android input[type=text], html.android textarea { font-size: 16px; min-height: 40px; }
 html.android input[type=color] { min-height: 40px; }
 html.android #textControls .text-style-seg button { min-height: 42px; }
 html.android #textControls .text-row select { min-height: 42px; }
@@ -248,7 +259,7 @@ html.android.view-editor #status:not(:empty) { bottom: 84px; }
   .panel label { font-size: 13px; }
   .panel .row { min-height: 44px; }
   .panel .row label { flex: 1 1 0; }
-  select, input[type=number] { font-size: 16px; min-height: 40px; padding: 8px 10px; }
+  select, input[type=number], input[type=text] { font-size: 16px; min-height: 40px; padding: 8px 10px; }
   .panel input[type=checkbox], .panel input[type=radio] { width: 20px; height: 20px; flex: none; }
   .seg button { padding: 10px 6px; font-size: 13px; min-height: 42px; }
   button.wide { padding: 11px 8px; font-size: 14px; }

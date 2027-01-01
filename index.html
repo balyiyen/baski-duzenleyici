@@ -176,6 +176,55 @@
           <p class="hint small" id="dragHint" data-i18n="dragHint">Önizlemede öğeyi fareyle sürükleyebilirsin; ok tuşları 0,5 mm (Shift 5 mm) kaydırır.</p>
         </section>
 
+        <section id="tsplSection" hidden>
+          <h2 data-i18n="tsplSection">Etiket yazıcısı (TSPL)</h2>
+          <p class="hint small" data-i18n="tsplHint">Seçili kâğıt ölçüsü doğrudan yazıcıya gönderilir; yazdırma ekranı ve sürücü kâğıt ayarı devre dışı kalır.</p>
+          <label id="tsplConnWrap"><span data-i18n="tsplConn">Bağlantı</span>
+            <select id="tsplConn">
+              <option value="windows" data-i18n="tsplConnWindows">Windows yazıcı (USB)</option>
+              <option value="network" data-i18n="tsplConnNetwork">Ağ (IP:9100)</option>
+            </select>
+          </label>
+          <div id="tsplWindowsWrap">
+            <label><span data-i18n="tsplPrinter">Yazıcı</span>
+              <select id="tsplPrinter"></select>
+            </label>
+            <button type="button" id="tsplRefresh" class="wide" data-i18n="tsplRefresh">🔄 Yazıcıları yenile</button>
+            <p class="hint small" id="tsplPrinterWarn" hidden></p>
+          </div>
+          <div id="tsplNetworkWrap" hidden>
+            <div class="grid2">
+              <label><span data-i18n="tsplHost">IP / adres</span><input type="text" id="tsplHost" placeholder="192.168.1.50" autocomplete="off" spellcheck="false"></label>
+              <label><span data-i18n="tsplPort">Port</span><input type="number" id="tsplPort" min="1" max="65535" step="1" value="9100"></label>
+            </div>
+            <p class="hint small" data-i18n="tsplNetHint">OpenWRT/p910nd veya 9100 portlu yazıcı sunucusu için IP ve port.</p>
+          </div>
+          <div class="grid2">
+            <label><span data-i18n="tsplMedia">Etiket türü</span>
+              <select id="tsplMedia">
+                <option value="gap" data-i18n="tsplMediaGap">Boşluklu (Gap)</option>
+                <option value="continuous" data-i18n="tsplMediaContinuous">Kesintisiz</option>
+              </select>
+            </label>
+            <label id="tsplGapWrap"><span data-i18n="tsplGap">Boşluk (mm)</span><input type="number" id="tsplGap" min="0.5" max="25.4" step="0.5" value="2"></label>
+          </div>
+          <details class="tspl-adv">
+            <summary data-i18n="tsplAdvanced">Gelişmiş ayarlar</summary>
+            <div class="grid2">
+              <label><span data-i18n="tsplDensity">Koyuluk (1–15)</span><input type="number" id="tsplDensity" min="1" max="15" step="1" value="8"></label>
+              <label><span data-i18n="tsplSpeed">Hız (inç/sn)</span><input type="number" id="tsplSpeed" min="1" max="6" step="1" value="4"></label>
+            </div>
+          </details>
+          <label class="row"><input type="checkbox" id="tsplAutoCal" checked> <span data-i18n="tsplAutoCal">Kalibrasyon yoksa ilk baskıda otomatik kalibre et</span></label>
+          <p class="hint small" id="tsplCalState"></p>
+          <p class="hint small" id="tsplSizeInfo"></p>
+          <div class="tspl-actions">
+            <button type="button" id="tsplCalibrate" class="wide" data-i18n="tsplCalibrate">🎯 Kalibre et</button>
+            <button type="button" id="tsplPrint" class="wide primary" data-i18n="tsplPrint">🏷️ Etikete yazdır</button>
+          </div>
+          <p class="hint small" data-i18n="tsplCalHint">Kalibrasyon sensörü ölçer: yalnızca gerektiğinde 2–3 boş etiket beslenir, etiketlere baskı yapılmaz; sonuç hatırlanır.</p>
+        </section>
+
         <p class="hint small print-hint" id="printHint" hidden></p>
         <div class="actions">
           <button id="download" class="primary" data-i18n="download">💾 PDF indir</button>

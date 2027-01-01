@@ -1,4 +1,3 @@
-#[cfg(desktop)]
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
@@ -204,6 +203,322 @@ async fn print_pdf<R: tauri::Runtime>(
         let _ = (app, base64_data, job_name);
         Err("Bu komut yalnızca Android'de kullanılır".to_string())
     }
+}
+
+/* ---------- TSPL etiket yazıcısı (RAW / TCP 9100) ---------- */
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PrinterEntry {
+    name: String,
+    is_default: bool,
+    offline: bool,
+}
+
+#[cfg(windows)]
+mod winspool {
+    use super::PrinterEntry;
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+
+    type Handle = isize;
+
+    const PRINTER_ENUM_LOCAL: u32 = 0x0000_0002;
+    const PRINTER_ENUM_CONNECTIONS: u32 = 0x0000_0004;
+    const PRINTER_ATTRIBUTE_WORK_OFFLINE: u32 = 0x0000_0400;
+    const PRINTER_STATUS_ERROR: u32 = 0x0000_0002;
+    const PRINTER_STATUS_PAPER_JAM: u32 = 0x0000_0008;
+    const PRINTER_STATUS_PAPER_OUT: u32 = 0x0000_0010;
+    const PRINTER_STATUS_OFFLINE: u32 = 0x0000_0080;
+    const PRINTER_STATUS_DOOR_OPEN: u32 = 0x0000_0400;
+    const PRINTER_STATUS_NOT_AVAILABLE: u32 = 0x0000_1000;
+
+    #[repr(C)]
+    struct PrinterInfo4W {
+        printer_name: *mut u16,
+        server_name: *mut u16,
+        attributes: u32,
+    }
+
+    #[repr(C)]
+    struct PrinterInfo2W {
+        server_name: *mut u16,
+        printer_name: *mut u16,
+        share_name: *mut u16,
+        port_name: *mut u16,
+        driver_name: *mut u16,
+        comment: *mut u16,
+        location: *mut u16,
+        dev_mode: *mut c_void,
+        sep_file: *mut u16,
+        print_processor: *mut u16,
+        data_type: *mut u16,
+        parameters: *mut u16,
+        security_descriptor: *mut c_void,
+        attributes: u32,
+        priority: u32,
+        default_priority: u32,
+        start_time: u32,
+        until_time: u32,
+        status: u32,
+        jobs: u32,
+        average_ppm: u32,
+    }
+
+    #[repr(C)]
+    struct DocInfo1W {
+        doc_name: *const u16,
+        output_file: *const u16,
+        data_type: *const u16,
+    }
+
+    #[link(name = "winspool")]
+    extern "system" {
+        fn EnumPrintersW(
+            flags: u32,
+            name: *const u16,
+            level: u32,
+            buf: *mut u8,
+            cb_buf: u32,
+            needed: *mut u32,
+            returned: *mut u32,
+        ) -> i32;
+        fn GetDefaultPrinterW(buf: *mut u16, size: *mut u32) -> i32;
+        fn OpenPrinterW(name: *const u16, handle: *mut Handle, defaults: *mut c_void) -> i32;
+        fn ClosePrinter(handle: Handle) -> i32;
+        fn GetPrinterW(handle: Handle, level: u32, buf: *mut u8, cb_buf: u32, needed: *mut u32) -> i32;
+        fn StartDocPrinterW(handle: Handle, level: u32, doc_info: *const DocInfo1W) -> u32;
+        fn EndDocPrinter(handle: Handle) -> i32;
+        fn StartPagePrinter(handle: Handle) -> i32;
+        fn EndPagePrinter(handle: Handle) -> i32;
+        fn WritePrinter(handle: Handle, buf: *const c_void, count: u32, written: *mut u32) -> i32;
+    }
+
+    fn wide(s: &str) -> Vec<u16> {
+        std::ffi::OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    unsafe fn wide_ptr_to_string(p: *const u16) -> String {
+        if p.is_null() {
+            return String::new();
+        }
+        let mut len = 0usize;
+        while *p.add(len) != 0 {
+            len += 1;
+        }
+        String::from_utf16_lossy(std::slice::from_raw_parts(p, len))
+    }
+
+    /// Win32 yapıları işaretçi içerdiği için bayt tamponu yerine usize hizasında ayırır.
+    fn aligned_buf(bytes: usize) -> Vec<usize> {
+        let word = std::mem::size_of::<usize>();
+        vec![0usize; ((bytes + word - 1) / word).max(1)]
+    }
+
+    fn default_printer() -> String {
+        unsafe {
+            let mut size: u32 = 0;
+            GetDefaultPrinterW(ptr::null_mut(), &mut size);
+            if size == 0 {
+                return String::new();
+            }
+            let mut buf = vec![0u16; size as usize];
+            if GetDefaultPrinterW(buf.as_mut_ptr(), &mut size) != 0 {
+                wide_ptr_to_string(buf.as_ptr())
+            } else {
+                String::new()
+            }
+        }
+    }
+
+    fn offline_status(name: &str) -> bool {
+        let wname = wide(name);
+        unsafe {
+            let mut handle: Handle = 0;
+            if OpenPrinterW(wname.as_ptr(), &mut handle, ptr::null_mut()) == 0 {
+                return false;
+            }
+            let mut needed: u32 = 0;
+            GetPrinterW(handle, 2, ptr::null_mut(), 0, &mut needed);
+            let mut offline = false;
+            if needed > 0 {
+                let mut buf = aligned_buf(needed as usize);
+                if GetPrinterW(handle, 2, buf.as_mut_ptr() as *mut u8, needed, &mut needed) != 0 {
+                    let info = &*(buf.as_ptr() as *const PrinterInfo2W);
+                    // Dikkat: PRINTER_ATTRIBUTE_RAW_ONLY (0x1000) ile
+                    // PRINTER_STATUS_NOT_AVAILABLE (0x1000) aynı bittir; maskeler ayrı uygulanmalı.
+                    let bad_status = PRINTER_STATUS_ERROR
+                        | PRINTER_STATUS_PAPER_JAM
+                        | PRINTER_STATUS_PAPER_OUT
+                        | PRINTER_STATUS_OFFLINE
+                        | PRINTER_STATUS_DOOR_OPEN
+                        | PRINTER_STATUS_NOT_AVAILABLE;
+                    offline = (info.attributes & PRINTER_ATTRIBUTE_WORK_OFFLINE) != 0
+                        || (info.status & bad_status) != 0;
+                }
+            }
+            ClosePrinter(handle);
+            offline
+        }
+    }
+
+    pub fn list_printers() -> Vec<PrinterEntry> {
+        let default = default_printer();
+        let mut out = Vec::new();
+        unsafe {
+            let flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
+            let mut needed: u32 = 0;
+            let mut returned: u32 = 0;
+            EnumPrintersW(flags, ptr::null(), 4, ptr::null_mut(), 0, &mut needed, &mut returned);
+            if needed == 0 {
+                return out;
+            }
+            let mut buf = aligned_buf(needed as usize);
+            if EnumPrintersW(flags, ptr::null(), 4, buf.as_mut_ptr() as *mut u8, needed, &mut needed, &mut returned) == 0 {
+                return out;
+            }
+            let base = buf.as_ptr() as *const u8;
+            for i in 0..returned as usize {
+                let info = &*(base.add(i * std::mem::size_of::<PrinterInfo4W>()) as *const PrinterInfo4W);
+                let name = wide_ptr_to_string(info.printer_name);
+                if name.is_empty() {
+                    continue;
+                }
+                let is_default = !default.is_empty() && name.eq_ignore_ascii_case(&default);
+                let offline = offline_status(&name);
+                out.push(PrinterEntry { name, is_default, offline });
+            }
+        }
+        out.sort_by(|a, b| b.is_default.cmp(&a.is_default).then_with(|| a.name.cmp(&b.name)));
+        out
+    }
+
+    pub fn raw_print(printer: &str, data: &[u8]) -> Result<(), String> {
+        if data.is_empty() {
+            return Err("Yazdırılacak veri boş".to_string());
+        }
+        if offline_status(printer) {
+            return Err("Yazıcı çevrimdışı görünüyor; yazıcıyı açıp tekrar dene".to_string());
+        }
+        let wname = wide(printer);
+        let doc_name = wide("Baski Duzenleyici");
+        let data_type = wide("RAW");
+        unsafe {
+            let mut handle: Handle = 0;
+            if OpenPrinterW(wname.as_ptr(), &mut handle, ptr::null_mut()) == 0 {
+                return Err(format!("Yazıcı açılamadı: {}", std::io::Error::last_os_error()));
+            }
+            let doc = DocInfo1W {
+                doc_name: doc_name.as_ptr(),
+                output_file: ptr::null(),
+                data_type: data_type.as_ptr(),
+            };
+            if StartDocPrinterW(handle, 1, &doc) == 0 {
+                let err = std::io::Error::last_os_error();
+                ClosePrinter(handle);
+                return Err(format!("Yazdırma işi başlatılamadı: {err}"));
+            }
+            let mut result = Ok(());
+            if StartPagePrinter(handle) == 0 {
+                result = Err(format!("Yazdırma sayfası başlatılamadı: {}", std::io::Error::last_os_error()));
+            }
+            if result.is_ok() {
+                let mut offset = 0usize;
+                while offset < data.len() {
+                    let chunk = (data.len() - offset).min(u32::MAX as usize) as u32;
+                    let mut written: u32 = 0;
+                    let ok = WritePrinter(
+                        handle,
+                        data.as_ptr().add(offset) as *const c_void,
+                        chunk,
+                        &mut written,
+                    );
+                    if ok == 0 || written == 0 {
+                        result = Err(format!("Yazıcıya veri gönderilemedi: {}", std::io::Error::last_os_error()));
+                        break;
+                    }
+                    offset += written as usize;
+                }
+                EndPagePrinter(handle);
+            }
+            EndDocPrinter(handle);
+            ClosePrinter(handle);
+            result
+        }
+    }
+}
+
+/// Windows'ta kurulu yazıcıları (varsayılan ve çevrimdışı bilgisiyle) listeler.
+#[tauri::command]
+fn list_printers() -> Vec<PrinterEntry> {
+    #[cfg(windows)]
+    {
+        winspool::list_printers()
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
+/// Ham TSPL baytlarını Windows yazıcı kuyruğuna RAW olarak gönderir.
+#[tauri::command]
+async fn tspl_raw_print(printer: String, data: String) -> Result<(), String> {
+    let printer = printer.trim().to_string();
+    if printer.is_empty() {
+        return Err("Yazıcı seçilmedi".to_string());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data.as_bytes())
+        .map_err(|e| format!("TSPL verisi çözülemedi: {e}"))?;
+    #[cfg(windows)]
+    {
+        return tauri::async_runtime::spawn_blocking(move || winspool::raw_print(&printer, &bytes))
+            .await
+            .map_err(|e| format!("Yazdırma görevi tamamlanamadı: {e}"))?;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (printer, bytes);
+        Err("USB üzerinden doğrudan yazdırma yalnızca Windows'ta destekleniyor; ağ bağlantısını kullan".to_string())
+    }
+}
+
+/// Ham TSPL baytlarını TCP 9100 (p910nd / yazıcı sunucusu) üzerinden gönderir.
+#[tauri::command]
+async fn tspl_net_print(host: String, port: u16, data: String) -> Result<(), String> {
+    let host = host.trim().to_string();
+    if host.is_empty() {
+        return Err("Yazıcı adresi boş".to_string());
+    }
+    if host.contains(char::is_whitespace) || host.contains('/') || host.contains('\\') {
+        return Err("Geçersiz yazıcı adresi".to_string());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data.as_bytes())
+        .map_err(|e| format!("TSPL verisi çözülemedi: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        use std::io::Write;
+        use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+        use std::time::Duration;
+        let addr = (host.as_str(), port)
+            .to_socket_addrs()
+            .map_err(|e| format!("Adres çözümlenemedi ({host}:{port}): {e}"))?
+            .next()
+            .ok_or_else(|| format!("Adres bulunamadı: {host}:{port}"))?;
+        let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(5))
+            .map_err(|e| format!("Yazıcıya bağlanılamadı ({host}:{port}): {e}"))?;
+        let _ = stream.set_write_timeout(Some(Duration::from_secs(120)));
+        stream
+            .write_all(&bytes)
+            .map_err(|e| format!("Yazıcıya veri gönderilemedi: {e}"))?;
+        stream.flush().map_err(|e| format!("Veri gönderilemedi: {e}"))?;
+        let _ = stream.shutdown(Shutdown::Write);
+        Ok::<(), String>(())
+    })
+    .await
+    .map_err(|e| format!("Yazdırma görevi tamamlanamadı: {e}"))?
 }
 
 /// Android'de dış bağlantıyı sistem tarayıcısında açar (Telegram, GitHub vb.).
@@ -685,6 +1000,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             save_pdf,
             print_pdf,
+            list_printers,
+            tspl_raw_print,
+            tspl_net_print,
             open_url,
             app_platform,
             app_version,

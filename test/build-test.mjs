@@ -2,6 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPdf, layoutPages, tilePlacements, computeSize, applyGrid, naturalSize, printHtml } from '../src/core.js';
+import {
+  packImageData, buildLabelJob, buildCalibrationJob, formatTsplMm, bytesToBase64,
+} from '../src/tspl.js';
 import { TEST_PNG } from './fixture.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -112,6 +115,62 @@ const textPdf = await buildPdf({
 });
 fs.writeFileSync(path.join(here, 'out_text.pdf'), textPdf);
 assert(textPdf.length > 1000 && Buffer.from(textPdf).subarray(0, 5).toString('latin1') === '%PDF-', 'metinli PDF üretilemedi');
+
+// 9) TSPL: 1-bit bitmap paketleme (0 = siyah, 1 = beyaz, MSB önce)
+function rgba(rows) {
+  const px = rows.flat();
+  const out = new Uint8Array(px.length * 4);
+  px.forEach(([r, g, b, a], i) => out.set([r, g, b, a], i * 4));
+  return out;
+}
+// 2 piksel genişlik, 2 satır: satır başına 1 bayt (kalan 6 bit 1 = beyaz)
+const packed = packImageData(rgba([
+  [[0, 0, 0, 255], [255, 255, 255, 255]], // siyah, beyaz -> 01111111
+  [[255, 255, 255, 255], [0, 0, 0, 255]], // beyaz, siyah -> 10111111
+]), 2, 2, 150);
+assert(packed.stride === 1 && packed.data.length === 2, 'TSPL bitmap boyutu hatalı');
+assert(packed.data[0] === 0x7f && packed.data[1] === 0xbf, `TSPL bit polaritesi hatalı: ${packed.data[0].toString(16)},${packed.data[1].toString(16)}`);
+// Saydam piksel beyaz zemine karışır; eşik altı siyah sayılır
+const semi = packImageData(rgba([
+  [[0, 0, 0, 0], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255],
+   [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255], [0, 0, 0, 255]],
+]), 8, 1, 150);
+assert(semi.data[0] === 0x80, `TSPL saydam piksel beyaz olmalı: ${semi.data[0].toString(16)}`);
+// 60x40 mm etiket: 8 nokta/mm -> 480x320 nokta, satır başına 60 bayt
+const p60 = { w: 60, h: 40 };
+const blank = packImageData(new Uint8Array(480 * 320 * 4).fill(255), 480, 320);
+assert(blank.stride === 60 && blank.height === 320 && blank.data.length === 60 * 320, '60x40 TSPL bitmap boyutu hatalı');
+assert(blank.data.every((b) => b === 0xff), 'boş TSPL bitmap tamamı 1 olmalı');
+
+// 10) TSPL iş komutları: SIZE/GAP/DIRECTION/REFERENCE/DENSITY/SPEED/CLS/BITMAP/PRINT
+const paper100 = { w: 100, h: 150 };
+const bm = {
+  data: new Uint8Array([0xff, 0x00, 0xaa, 0x55]),
+  stride: 100,
+  width: 800,
+  height: 1200,
+};
+const job = buildLabelJob({ bitmaps: [bm], paper: paper100, mediaType: 'gap', gapMm: 2, density: 8, speed: 4 });
+const latin = Buffer.from(job).toString('latin1');
+const header = 'SIZE 100 mm,150 mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 0,0\r\nREFERENCE 0,0\r\nDENSITY 8\r\nSPEED 4\r\nCLS\r\nBITMAP 0,0,100,1200,0,';
+assert(latin.startsWith(header), `TSPL başlıkları hatalı: ${JSON.stringify(latin.slice(0, 140))}`);
+assert(latin.endsWith('\r\nPRINT 1,1\r\n'), 'TSPL PRINT komutu hatalı');
+const payload = job.subarray(header.length, header.length + 4);
+assert(payload[0] === 0xff && payload[1] === 0x00 && payload[2] === 0xaa && payload[3] === 0x55, 'TSPL bitmap verisi bozulmuş');
+assert(job.length === header.length + 4 + '\r\nPRINT 1,1\r\n'.length, 'TSPL iş boyutu hatalı');
+const contJob = Buffer.from(buildLabelJob({
+  bitmaps: [bm], paper: paper100, mediaType: 'continuous', gapMm: 2, density: 15, speed: 6,
+})).toString('latin1');
+assert(contJob.includes('GAP 0 mm,0 mm\r\n') && contJob.includes('DENSITY 15\r\nSPEED 6\r\n'), 'kesintisiz TSPL başlıkları hatalı');
+const twoJob = Buffer.from(buildLabelJob({ bitmaps: [bm, bm], paper: paper100 })).toString('latin1');
+assert((twoJob.match(/SIZE 100 mm,150 mm\r\n/g) || []).length === 2, 'çok sayfalı TSPL işi yanlış');
+assert(formatTsplMm(100.004) === '100' && formatTsplMm(60.5) === '60.5', 'TSPL mm biçimi hatalı');
+
+// 11) TSPL kalibrasyon: yalnız GAPDETECT (2–3 boş etiket), kesintisizde boş
+const calGap = Buffer.from(buildCalibrationJob({ mediaType: 'gap' })).toString('latin1');
+assert(calGap === 'GAPDETECT\r\n', `kalibrasyon komutu hatalı: ${JSON.stringify(calGap)}`);
+assert(buildCalibrationJob({ mediaType: 'continuous' }).length === 0, 'kesintisizde kalibrasyon boş olmalı');
+assert(bytesToBase64(new Uint8Array([0, 1, 255])) === 'AAH/', 'TSPL base64 hatalı');
 
 console.log('ayri_sayfa:', sep.length, 'bayt');
 console.log('tek_sayfa :', comb.length, 'bayt');
